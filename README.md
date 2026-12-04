@@ -71,12 +71,12 @@ Each command reads public mainnet history and needs no account or key.
 - Postgres holds jobs, evidence and payments, so one transaction covers a change and its record.
 - Tests use a real database, real email delivery, the real x402 facilitator and real ledger history.
 
-| Milestone                                                 | State   |
-| --------------------------------------------------------- | ------- |
-| Reconciliation, review and export                         | Built   |
-| Incoming payments and API keys                            | Built   |
-| Agent that buys extra evidence within a budget            | Next    |
-| Refunds, operator console and public ledger proofs on HCS | Planned |
+| Milestone                                             | State |
+| ----------------------------------------------------- | ----- |
+| Reconciliation, review and export                     | Built |
+| Incoming payments and API keys                        | Built |
+| Agent that buys AI calls within a budget, and refunds | Built |
+| Public ledger proofs on HCS                           | Next  |
 
 ## Quick start
 

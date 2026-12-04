@@ -8,9 +8,18 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Fill in `.env` before the last command. Caddy gets the HTTPS certificate by itself. Only Caddy is reachable from outside.
+Fill in `.env` and create `.env.signer` before the last command. Caddy gets the HTTPS certificate by itself. Only Caddy is reachable from outside.
 
 To update, run `git pull` and then `docker compose up -d --build`. Migrations run when the API starts.
+
+## Spending and refunds
+
+`docker compose stop signer` stops all spending. These commands find payments that may need a refund, and refund one:
+
+```bash
+docker compose exec worker node server/src/operator.ts payments
+docker compose exec worker node server/src/operator.ts refund <payment>
+```
 
 ## Backups
 

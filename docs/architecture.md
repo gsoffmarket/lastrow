@@ -7,7 +7,8 @@ An accounting file and a public ledger describe the same account and disagree. L
 - `core/` holds the rules. `chain` turns a ledger record into its effect on one account. `statement` reads the customer's CSV. `reconcile` compares them. `report` applies decisions and writes files.
 - `server/src/ledger.ts` joins the core to the outside: file plus evidence in, findings out.
 - `server/src/api.ts` and `server/src/worker.ts` are two processes over one Postgres database. The API accepts work and the worker does it.
-- `server/src/mirror.ts` and `server/src/payments.ts` are the only code that talks to Hedera services.
+- `server/src/mirror.ts`, `payments.ts`, `spending.ts` and `signer.ts` are the only code that talks to Hedera services.
+- `server/src/investigate.ts` decides when to buy an AI call. Exact rules in `chain` explain what they can first.
 - `web/` is an interface over the API and holds no rules of its own.
 
 ## Invariants
@@ -19,7 +20,10 @@ An accounting file and a public ledger describe the same account and disagree. L
 - A report is derived from stored evidence only, so the customer downloads what they reviewed.
 - Only the public ledger can credit a payment. A facilitator's answer is never proof.
 - A signed transaction can pay for one job, enforced by a unique constraint.
-- The server holds no private keys.
+- Only `signer.ts` holds a private key. It has no network interface, and it checks every request against its own limits and the public ledger.
+- A refund goes to the account that paid, in the amount that arrived, at most once.
+- The model chooses a label from a fixed list. It never sees a key, sets an amount, or changes a file.
+- At most half of a customer's fee is spent on their job.
 
 ## Key decisions
 
@@ -28,6 +32,7 @@ An accounting file and a public ledger describe the same account and disagree. L
 - **Findings from evidence, not stored rows.** File, mapping and raw responses determine everything else, so a rule change can be replayed.
 - **Balance proof.** Mirror Node snapshots are 15 minutes apart, so history is fetched from the opening snapshot itself. Snapshots list at most 50 tokens, and assets beyond that are shown as not available.
 - **Fees.** Transfer lists already contain the fee. It is labelled, never added. When an Ethereum sender and relayer may share it, the record goes to review.
+- **Operator commands, not an admin site.** Refunds run on the server over SSH, which needs no second login system to defend.
 - **Passwordless sign-in built in.** It needs two small tables and any SMTP provider. A hosted identity service would be another processor of customer data.
 
 ## Defaults applied
