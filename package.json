@@ -11,7 +11,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "pnpm -r typecheck",
-    "test": "vitest run --project core"
+    "test": "vitest run --project core",
+    "test:integration": "vitest run --project server"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

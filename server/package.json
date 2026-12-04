@@ -1,0 +1,27 @@
+{
+  "name": "@lastrow/server",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "api": "node --env-file-if-exists=../.env src/api.ts",
+    "worker": "node --env-file-if-exists=../.env src/worker.ts",
+    "dev": "pnpm run --parallel '/^(api|worker)$/'"
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/swagger": "9.9.5",
+    "@lastrow/core": "workspace:*",
+    "fastify": "5.12.8",
+    "fastify-type-provider-zod": "7.0.0",
+    "nodemailer": "10.6.3",
+    "openapi-types": "^12.1.3",
+    "postgres": "4.2.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "*"
+  }
+}
