@@ -103,6 +103,16 @@ async function completeExport(): Promise<Line[]> {
     )
 }
 
+test('says which wallet is signed in, and that a visitor is not', async () => {
+  const session = async (call: (path: string) => Promise<Response>) =>
+    (await read<{ address: string | null }>(call('/v1/session'))).address
+  const customer = await signIn()
+  expect(await session(customer)).toMatch(/^0x[0-9a-f]{40}$/)
+  expect(await session((path) => fetch(API + path))).toBe(null)
+  await customer('/v1/session', { method: 'DELETE' })
+  expect(await session(customer)).toBe(null)
+})
+
 test('repairs a real account history with rows removed and repeated', async () => {
   const complete = await completeExport()
   expect(complete.length).toBeGreaterThan(10)
