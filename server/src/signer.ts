@@ -20,6 +20,8 @@ import {
 } from '@x402/hedera'
 import { ExactHederaScheme } from '@x402/hedera/exact/client'
 import { z } from 'zod'
+import { publishNext } from './books.ts'
+import { publishIdentity } from './identity.ts'
 import type { Network } from './mirror.ts'
 import { findTransaction } from './payments.ts'
 import { connect } from './postgres.ts'
@@ -35,6 +37,7 @@ const limits = z
     ALLOWED_PAYEES: z.string().transform((list) => list.split(',').map((id) => id.trim())),
     SPEND_TINYBARS_MAX: z.coerce.bigint().positive(),
     DAILY_TINYBARS_MAX: z.coerce.bigint().positive(),
+    INFERENCE_MODEL: z.string().default('none'),
   })
   .parse(process.env)
 
@@ -142,8 +145,18 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     isStopping = true
   })
 }
+publishIdentity(
+  ledger,
+  key,
+  limits.PAY_NETWORK,
+  limits.AGENT_ACCOUNT_ID,
+  limits.INFERENCE_MODEL,
+).catch((error) => console.error(JSON.stringify({ event: 'identity_error', error: String(error) })))
+
 while (!isStopping) {
-  const isBusy = await signNext().catch((error) => {
+  const work = async () =>
+    (await signNext()) || (await publishNext(sql, ledger, key, limits.PAY_NETWORK))
+  const isBusy = await work().catch((error) => {
     console.error(JSON.stringify({ event: 'signer_error', error: String(error) }))
     return false
   })
