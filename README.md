@@ -72,7 +72,7 @@ A benchmark damages real histories in known ways and scores the repair. With tra
 
 - The core is pure functions over plain values, with no I/O and no floating-point money.
 - Postgres holds jobs, evidence and payments, so one transaction covers a change and its record.
-- Tests use a real database, real email delivery, the real x402 facilitator and real ledger history.
+- Tests use a real database, real wallet signatures, the real x402 facilitator and real ledger history.
 
 | Milestone                                                   | State |
 | ----------------------------------------------------------- | ----- |
@@ -94,7 +94,7 @@ docker compose up -d --wait
 pnpm dev
 ```
 
-Open <http://localhost:3000>. Sign-in emails arrive at <http://localhost:54380>.
+Open <http://localhost:3000> and sign in with a browser wallet such as MetaMask.
 
 ## Reproduce the results
 

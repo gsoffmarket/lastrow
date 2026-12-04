@@ -1,27 +1,30 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-
-const MAIL = 'http://localhost:54380/api/v1'
+import { createWallet } from '../../server/test/wallet.ts'
 
 // The file is a controlled example: a public service account's real history with known faults added.
 const FILE = fileURLToPath(new URL('october-november.csv', import.meta.url))
 
-test('a customer repairs a file from sign-in to download', async ({ page, request }) => {
-  const email = `${crypto.randomUUID()}@lastrow.test`
+test('a customer repairs a file from sign-in to download', async ({ page }) => {
+  const wallet = createWallet()
+  await page.exposeFunction('signWithTestWallet', (hex: string) =>
+    wallet.sign(Buffer.from(hex.slice(2), 'hex').toString()),
+  )
+  // Announces a wallet the way a browser extension does.
+  await page.addInitScript((address) => {
+    const request = ({ method, params }: { method: string; params: string[] }) =>
+      method === 'personal_sign'
+        ? (window as unknown as { signWithTestWallet(hex: string): unknown }).signWithTestWallet(
+            params[0] ?? '',
+          )
+        : Promise.resolve([address])
+    const detail = { info: { uuid: 'test', name: 'Test Wallet' }, provider: { request } }
+    addEventListener('eip6963:requestProvider', () =>
+      dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail })),
+    )
+  }, wallet.address)
   await page.goto('/sign-in')
-  await page.getByLabel('Email address').fill(email)
-  await page.getByRole('button', { name: 'Send sign-in link' }).click()
-  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
-
-  let link = ''
-  await expect(async () => {
-    const { messages } = await (await request.get(`${MAIL}/search?query=to:${email}`)).json()
-    const { Text } = await (await request.get(`${MAIL}/message/${messages[0].ID}`)).json()
-    link = /http\S+/.exec(Text)?.[0] ?? ''
-    expect(link).not.toBe('')
-  }).toPass()
-  await page.goto(link)
-  await page.getByRole('button', { name: 'Finish signing in' }).click()
+  await page.getByRole('button', { name: 'Continue with Test Wallet' }).click()
   await expect(page.getByText('No repair jobs yet')).toBeVisible()
 
   await page.getByRole('main').getByRole('link', { name: 'New repair job' }).click()

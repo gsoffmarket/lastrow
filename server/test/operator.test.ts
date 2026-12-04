@@ -4,19 +4,20 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/ledger.ts'
 import { codeAt } from '../src/operator.ts'
 import { connect, migrate } from '../src/postgres.ts'
+import { createWallet } from './wallet.ts'
 
 const API = 'http://localhost:4400'
 const SECRET = Array.from(
   { length: 32 },
   () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[randomInt(32)],
 ).join('')
-const OPERATOR = `${randomUUID()}@lastrow.test`
+const OPERATOR = createWallet().address
 const sql = connect(process.env.DATABASE_URL ?? '')
 let api: ChildProcess
 
-async function signIn(email: string) {
+async function signIn(address: string) {
   const token = randomUUID()
-  const [user] = await sql`insert into users ${sql({ email })} returning id`
+  const [user] = await sql`insert into users ${sql({ address })} returning id`
   const hash = Buffer.from(sha256(token), 'hex')
   await sql`insert into sessions ${sql({ token_hash: hash, user_id: user?.id })}`
   const headers = { cookie: `__Host-session=${token}`, 'content-type': 'application/json' }
@@ -32,7 +33,12 @@ beforeAll(async () => {
   await migrate(sql)
   await sql`delete from operator_codes`
   await sql`delete from pauses`
-  const env = { ...process.env, PORT: '4400', OPERATOR_EMAILS: OPERATOR, OPERATOR_SECRET: SECRET }
+  const env = {
+    ...process.env,
+    PORT: '4400',
+    OPERATOR_ADDRESSES: OPERATOR,
+    OPERATOR_SECRET: SECRET,
+  }
   api = spawn('node', ['server/src/api.ts'], { env, stdio: ['ignore', 'ignore', 'inherit'] })
   await vi.waitFor(() => fetch(`${API}/health`), { timeout: 15_000, interval: 250 })
 })
@@ -46,7 +52,7 @@ test('computes the code of the RFC 6238 test vector', () => {
 })
 
 test('admits only a listed person with a fresh code, for a limited time', async () => {
-  const stranger = await signIn(`${randomUUID()}@lastrow.test`)
+  const stranger = await signIn(createWallet().address)
   expect((await stranger.call('/session', 'POST', { code: currentCode() })).status).toBe(403)
 
   const operator = await signIn(OPERATOR)
@@ -58,7 +64,7 @@ test('admits only a listed person with a fresh code, for a limited time', async 
   expect((await operator.call('/pauses/purchases', 'PUT', { isPaused: true })).status).toBe(204)
   const state = (await (await operator.call('')).json()) as { pauses: string[]; history: object[] }
   expect(state.pauses).toEqual(['purchases'])
-  expect(state.history[0]).toMatchObject({ email: OPERATOR, action: 'paused purchases' })
+  expect(state.history[0]).toMatchObject({ address: OPERATOR, action: 'paused purchases' })
   await operator.call('/pauses/purchases', 'PUT', { isPaused: false })
 
   await operator.expire()

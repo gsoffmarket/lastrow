@@ -6,6 +6,7 @@ import { sha256 } from '../src/ledger.ts'
 import { fetchMirror, parseCredits } from '../src/mirror.ts'
 import { confirmPayments } from '../src/payments.ts'
 import { connect, migrate } from '../src/postgres.ts'
+import { createWallet } from './wallet.ts'
 
 const API = 'http://localhost:4200'
 const PRICE = '250000000'
@@ -26,7 +27,7 @@ const MAPPING = {
 
 async function createJob(): Promise<string> {
   const [user] = await sql`
-    insert into users ${sql({ email: `${randomUUID()}@lastrow.test` })} returning id`
+    insert into users ${sql({ address: createWallet().address })} returning id`
   await sql`
     insert into api_keys ${sql({ user_id: user?.id, token_hash: Buffer.from(sha256(key), 'hex') })}
     on conflict (token_hash) do update set user_id = excluded.user_id`
