@@ -27,7 +27,7 @@ export const copy = {
     privacy:
       'LastRow reads public history only. It never asks for a seed phrase or a private key, and you can delete your files at any time.',
     footer: 'LastRow does not provide tax advice.',
-    links: { agent: 'Agent', privacy: 'Privacy', terms: 'Terms' },
+    links: { evidence: 'Evidence', agent: 'Agent', privacy: 'Privacy', terms: 'Terms' },
   },
   agent: {
     title: 'LastRow transaction repair agent',
@@ -48,6 +48,27 @@ export const copy = {
     delivered: (n: number) => (n === 1 ? '1 repair delivered' : `${n} repairs delivered`),
     links: { account: 'Account', journalTopic: 'Public journal', profileTopic: 'Identity profile' },
     uaid: 'Agent identifier',
+  },
+  evidence: {
+    title: 'Measured repairs',
+    paragraphs: [
+      'This is a controlled benchmark using real on-chain transactions. Complete exports of public service accounts had 20% of their transactions removed, 5% repeated and 5% altered.',
+      'Baseline is the manual method: look up each reference and add every transaction that is not in the file. Without references in the file, it adds transactions that are already there.',
+      'One account sends dozens of identical payments in the same second. Without references nobody can say which one is missing, so most are left for review.',
+    ],
+    columns: {
+      account: 'Account',
+      references: 'File has references',
+      transactions: 'Transactions',
+      recovered: 'Removed, then recovered',
+      found: 'Repeated or altered, then flagged',
+      wrong: 'Wrong repairs',
+      baseline: 'Wrong with baseline',
+    },
+    yes: 'Yes',
+    no: 'No',
+    of: (part: number, whole: number) => `${part} of ${whole}`,
+    source: 'Run it yourself',
   },
   privacy: {
     title: 'Privacy and retention',

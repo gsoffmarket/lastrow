@@ -12,6 +12,9 @@ import type { Row } from './statement.ts'
 
 /** MATCH_WINDOW_SECONDS allows for exports that round times or record submission time. */
 export const MATCH_WINDOW_SECONDS = 120
+// How much of a file has to match the ledger to the second before its clock is trusted.
+const CLOCK_ROWS_MIN = 10
+const CLOCK_SHARE_MIN = 0.95
 // The largest UTC offset in use. Rows this far from an identical event suggest a wrong timezone.
 const TIMEZONE_SHIFT_SECONDS = 14 * 3600
 
@@ -98,13 +101,17 @@ function groupBy<T>(items: Iterable<T>, keyOf: (item: T) => string): Map<string,
 }
 
 /** nearby indexes items by time so that each lookup reads only its own few minutes. */
-function nearby<T>(items: T[], secondsAt: (item: T) => number): (seconds: number) => T[] {
+function nearby<T>(
+  items: T[],
+  secondsAt: (item: T) => number,
+  window: number,
+): (seconds: number) => T[] {
   const bucketOf = (seconds: number) => Math.floor(seconds / MATCH_WINDOW_SECONDS)
   const buckets = groupBy(items, (item) => String(bucketOf(secondsAt(item))))
   return (seconds) =>
     [-1, 0, 1]
       .flatMap((step) => buckets.get(String(bucketOf(seconds) + step)) ?? [])
-      .filter((item) => Math.abs(secondsAt(item) - seconds) <= MATCH_WINDOW_SECONDS)
+      .filter((item) => Math.abs(secondsAt(item) - seconds) <= window)
 }
 
 /** reconcile is deterministic: the same events, rows and scope always give the same findings. */
@@ -183,8 +190,24 @@ export function reconcile(input: Input): Reconciliation {
   const open = unreferenced.filter((row) => inScope(row.atSeconds))
   const movementOfEvent = new Map(events.map((event) => [event, deltaKey(event.delta)]))
   const movementOfRow = new Map(open.map((row) => [row, deltaKey(entryDelta(row))]))
-  const eventsNear = nearby(events, secondsOf)
-  const rowsNear = nearby(open, (row) => row.atSeconds)
+  const eventsInWindow = nearby(events, secondsOf, MATCH_WINDOW_SECONDS)
+  const matchesNear = open
+    .map((row) => ({
+      row,
+      matches: eventsInWindow(row.atSeconds).filter(
+        (event) => movementOfEvent.get(event) === movementOfRow.get(row),
+      ),
+    }))
+    .filter(({ matches }) => matches.length > 0)
+  const exact = matchesNear.filter(({ row, matches }) =>
+    matches.some((event) => secondsOf(event) === row.atSeconds),
+  )
+  // A file that agrees with the ledger to the second can tell equal payments apart by their time.
+  const isClockExact =
+    exact.length >= CLOCK_ROWS_MIN && exact.length >= matchesNear.length * CLOCK_SHARE_MIN
+  const window = isClockExact ? 0 : MATCH_WINDOW_SECONDS
+  const eventsNear = nearby(events, secondsOf, window)
+  const rowsNear = nearby(open, (row) => row.atSeconds, window)
   const claimedByReference = new Set(claimed)
 
   // Some exports write one transaction as several lines, such as a payment and its staking reward.
@@ -246,7 +269,7 @@ export function reconcile(input: Input): Reconciliation {
   for (const row of undecided) {
     const sameMovement = byMovement.get(movementOfRow.get(row) as string) ?? []
     const distance = (event: ChainEvent) => Math.abs(secondsOf(event) - row.atSeconds)
-    const twin = sameMovement.find((e) => claimed.has(e) && distance(e) <= MATCH_WINDOW_SECONDS)
+    const twin = sameMovement.find((e) => claimed.has(e) && distance(e) <= window)
     if (twin) {
       const removal = { removeRows: [row.number], addEvents: [] }
       report('duplicate', 'repeated_row_same_movement', [row], [twin], removal)
