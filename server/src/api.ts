@@ -130,16 +130,20 @@ async function userOf(request: FastifyRequest): Promise<string> {
 }
 
 async function sessionUserOf(request: FastifyRequest): Promise<string> {
+  const userId = await findSessionUser(request)
+  if (!userId) throw new ApiError(401, 'SIGN_IN_REQUIRED', 'Sign in to continue.')
+  return userId
+}
+
+async function findSessionUser(request: FastifyRequest): Promise<string | null> {
   const token = request.cookies[SESSION_COOKIE]
-  if (token) {
-    const [session] = await sql`
-      update sessions set last_seen_at = now()
-      where token_hash = ${tokenHash(token)}
-        and last_seen_at > now() - interval '7 days' and created_at > now() - interval '30 days'
-      returning user_id`
-    if (session) return session.user_id
-  }
-  throw new ApiError(401, 'SIGN_IN_REQUIRED', 'Sign in to continue.')
+  if (!token) return null
+  const [session] = await sql`
+    update sessions set last_seen_at = now()
+    where token_hash = ${tokenHash(token)}
+      and last_seen_at > now() - interval '7 days' and created_at > now() - interval '30 days'
+    returning user_id`
+  return session?.user_id ?? null
 }
 
 /** jobOf loads a job only for its owner. A foreign job looks the same as one that does not exist. */
@@ -320,6 +324,14 @@ app.post(
       .send()
   },
 )
+
+// Public pages ask this on every visit, so being signed out is an answer here and not an error.
+app.get('/v1/session', async (request) => {
+  const userId = await findSessionUser(request)
+  if (!userId) return { address: null }
+  const [user] = await sql`select address from users where id = ${userId}`
+  return { address: user?.address ?? null }
+})
 
 app.delete('/v1/session', async (request, reply) => {
   const token = request.cookies[SESSION_COOKIE]
