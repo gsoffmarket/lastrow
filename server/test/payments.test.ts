@@ -131,7 +131,7 @@ test('credits a real transfer exactly once and starts the job', async () => {
   expect(journal).toEqual([{ kind: 'payment', tinybars: transfer.tinybars.toString() }])
 })
 
-test('does not credit a transfer of the wrong amount', async () => {
+test('books a wrong amount as owed and does not start the job', async () => {
   const transfer = await recentTransfer()
   await sql`delete from journal where payment_id in (select id from payments where memo = ${transfer.memo})`
   await sql`delete from payments where memo = ${transfer.memo}`
@@ -148,5 +148,6 @@ test('does not credit a transfer of the wrong amount', async () => {
   await confirmPayments(sql)
   const [checked] = await sql`select status from payments where id = ${payment?.id}`
   expect(checked?.status).toBe('mismatch')
-  expect(await sql`select 1 from journal where payment_id = ${payment?.id}`).toHaveLength(0)
+  const journal = await sql`select credit, tinybars from journal where payment_id = ${payment?.id}`
+  expect(journal).toEqual([{ credit: 'customer_advances', tinybars: transfer.tinybars.toString() }])
 })

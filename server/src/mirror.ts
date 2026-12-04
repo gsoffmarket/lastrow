@@ -179,6 +179,8 @@ export function parseAccountId(body: string): string {
 export interface Credit {
   transactionId: string
   isSuccess: boolean
+  /** payer is the account that lost the most HBAR in the transaction. */
+  payer: string | null
   memo: string
   tinybars: bigint
 }
@@ -204,6 +206,11 @@ export function parseCredits(
   const credits = page.transactions.map((t) => ({
     transactionId: t.transaction_id,
     isSuccess: t.result === 'SUCCESS',
+    payer:
+      t.transfers.reduce<(typeof t.transfers)[number] | null>(
+        (most, x) => (x.amount < (most?.amount ?? 0n) ? x : most),
+        null,
+      )?.account ?? null,
     memo: Buffer.from(t.memo_base64 ?? '', 'base64').toString('utf8'),
     tinybars: t.transfers
       .filter((x) => x.account === account)

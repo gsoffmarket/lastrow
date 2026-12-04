@@ -15,7 +15,7 @@ import type { Sql } from './postgres.ts'
 /** PAYMENT_WINDOW_DAYS is how long a quoted price stays open and is watched for. */
 const PAYMENT_WINDOW_DAYS = 7
 // A Hedera transaction is valid for at most three minutes. The rest is room for indexing delays.
-const ABANDONED_AFTER = '10 minutes'
+export const ABANDONED_AFTER = '10 minutes'
 const SCAN_PAGES_MAX = 20
 const MEMO_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
@@ -153,7 +153,7 @@ export async function confirmPayments(sql: Sql): Promise<void> {
     select *, submitted_at < now() - ${ABANDONED_AFTER}::interval as is_abandoned
     from payments where status = 'submitting' order by submitted_at limit 20`
   for (const payment of submitted) {
-    const credit = await findTransaction(payment, payment.transaction_id)
+    const credit = await findTransaction(payment.network, payment.transaction_id, payment.pay_to)
     if (credit?.isSuccess) await creditPayment(sql, payment, credit)
     else if (credit || payment.is_abandoned) {
       await sql`
@@ -189,12 +189,17 @@ async function creditByMemo(sql: Sql, payments: Payment[]): Promise<void> {
   }
 }
 
-async function findTransaction(payment: Payment, id: string): Promise<Credit | null> {
+/** findTransaction looks a transaction up on the public ledger, or returns null if it is not there. */
+export async function findTransaction(
+  network: Network,
+  id: string,
+  receiver: string,
+): Promise<Credit | null> {
   try {
-    const body = await fetchMirror(payment.network, `/api/v1/transactions/${id}`)
-    return parseCredits(body, payment.pay_to).credits[0] ?? null
+    const body = await fetchMirror(network, `/api/v1/transactions/${id}`)
+    return parseCredits(body, receiver).credits[0] ?? null
   } catch (error) {
-    if (error instanceof MirrorError && error.status === 404) return null
+    if (error instanceof MirrorError && [400, 404].includes(error.status)) return null
     throw error
   }
 }
@@ -207,7 +212,8 @@ async function creditPayment(sql: Sql, payment: Payment, credit: Credit): Promis
         settled_at = ${isExact ? tx`now()` : null}, transaction_id = ${credit.transactionId}
       where id = ${payment.id} and status in ('awaiting', 'submitting')
       returning job_id`
-    if (!credited || !isExact) return
+    if (!credited) return
+    // A wrong amount is still the customer's money, so it is on the books until it is refunded.
     await tx`
       insert into journal ${tx({
         payment_id: payment.id,
@@ -215,8 +221,9 @@ async function creditPayment(sql: Sql, payment: Payment, credit: Credit): Promis
         debit: 'agent_cash',
         credit: 'customer_advances',
         network: payment.network,
-        tinybars: payment.tinybars,
+        tinybars: credit.tinybars.toString(),
       })}`
+    if (!isExact) return
     await tx`
       update jobs set status = 'queued'
       where id = ${credited.job_id} and status = 'awaiting_payment'`

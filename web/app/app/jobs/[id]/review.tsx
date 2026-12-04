@@ -125,6 +125,14 @@ export function Review({ job, onReport }: { job: Job; onReport: () => void }) {
           )}
         </section>
       )}
+      <section>
+        <h2 className="text-xl">{text.activity}</h2>
+        <ol className="mt-4 space-y-2 text-stone">
+          {job.events.toReversed().map((event) => (
+            <li key={event.id}>{event.message}</li>
+          ))}
+        </ol>
+      </section>
       <Reports job={job} />
       <div className="sticky bottom-0 flex flex-wrap items-center gap-4 border-line border-t bg-canvas py-4">
         <button
@@ -203,6 +211,9 @@ function FindingRow({ item, network, isBusy, onDecide }: FindingRowProps) {
         </Status>
       </div>
       <p className="mt-1 max-w-[75ch] text-stone">{text.reasons[finding.reason]}</p>
+      {item.suggestion && item.suggestion !== 'unknown' && (
+        <p className="mt-2 max-w-[75ch]">{text.suggestion(text.suggestions[item.suggestion])}</p>
+      )}
       <div className="mt-4 grid gap-6 md:grid-cols-2">
         <Side title={text.inFile} lines={finding.fileLines} />
         <Side title={text.onChain} lines={finding.chainLines} network={network} />

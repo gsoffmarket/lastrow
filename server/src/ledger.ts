@@ -6,7 +6,8 @@ import {
   decodeAll,
   type Entry,
   entryDelta,
-  provesTrade,
+  explain,
+  type Meaning,
 } from '@lastrow/core/chain'
 import { type Finding, type Reconciliation, reconcile } from '@lastrow/core/reconcile'
 import {
@@ -33,7 +34,7 @@ import type { Sql } from './postgres.ts'
 export const TRANSACTIONS_MAX = 50_000
 const PAGE_SIZE = 100
 const TOKENS_MAX = 100
-const TRADE_LOOKUPS_MAX = 500
+const EXPLAINED_MAX = 500
 
 export interface Job {
   id: string
@@ -100,6 +101,8 @@ export interface Ledger {
   isHistoryComplete: boolean
   snapshots: { opening: string | null; closing: string | null }
   tokens: Map<string, Token>
+  /** meanings covers every unclear finding. Null marks the ones that free evidence cannot explain. */
+  meanings: Map<string, Meaning | null>
 }
 
 /** buildLedger derives everything a job knows from its file and its evidence. */
@@ -123,7 +126,7 @@ export async function buildLedger(job: Job, read: Read): Promise<Ledger> {
     isHistoryComplete,
   })
 
-  await confirmTrades(events, reconciliation.findings, read)
+  const meanings = await explainFindings(events, reconciliation.findings, read)
 
   const tokens = await readTokens(events, reconciliation.findings, job.mapping.assets, read)
   const outOfScope = new Set(reconciliation.outOfScopeRows)
@@ -147,7 +150,10 @@ export async function buildLedger(job: Job, read: Read): Promise<Ledger> {
     }
   })
   const snapshots = { opening: opening?.timestamp ?? null, closing: closing?.timestamp ?? null }
-  return { statement, events, reconciliation, balances, isHistoryComplete, snapshots, tokens }
+  return {
+    ...{ statement, events, reconciliation, balances },
+    ...{ isHistoryComplete, snapshots, tokens, meanings },
+  }
 }
 
 async function readEvents(
@@ -205,21 +211,31 @@ function proveBalances(
   return proven
 }
 
-/** confirmTrades turns a possible exchange into an exact repair when the contract log proves a trade. */
-async function confirmTrades(events: ChainEvent[], findings: Finding[], read: Read): Promise<void> {
-  const idOf = new Map(events.map((event) => [event.consensusTimestamp, event.transactionId]))
-  const open = findings.filter((finding) => finding.reason === 'exchange_needs_review')
-  for (const finding of open.slice(0, TRADE_LOOKUPS_MAX)) {
-    const transactionId = idOf.get(finding.events[0] ?? '')
-    const body = await read(`/api/v1/contracts/results/${transactionId}`).catch((error) => {
-      // A plain transfer has no contract result. Its meaning stays open.
+/**
+ * explainFindings says what each unclear missing transaction was, where free evidence settles it. A
+ * proven trade becomes an exact repair if the file can express it.
+ */
+async function explainFindings(events: ChainEvent[], findings: Finding[], read: Read) {
+  const eventAt = new Map(events.map((event) => [event.consensusTimestamp, event]))
+  const meanings = new Map<string, Meaning | null>()
+  for (const finding of findings) {
+    const event = eventAt.get(finding.events[0] ?? '')
+    const isUnclear = finding.type === 'missing' && event && (event.exchange || !event.entries)
+    if (!isUnclear || meanings.size >= EXPLAINED_MAX) continue
+    const path = `/api/v1/contracts/results/${event.transactionId}`
+    const body = await read(path).catch((error) => {
+      // A plain transfer has no contract result. What moved may still explain it.
       if (error instanceof MirrorError || error instanceof NoEvidence) return null
       throw error
     })
-    if (body === null || !provesTrade(parseLogTopics(body))) continue
-    finding.reason = 'trade_on_chain'
-    finding.automatic = true
+    const meaning = explain(event, body === null ? [] : parseLogTopics(body))
+    meanings.set(finding.id, meaning)
+    if (meaning === 'trade' && finding.reason === 'exchange_needs_review') {
+      finding.reason = 'trade_on_chain'
+      finding.automatic = true
+    }
   }
+  return meanings
 }
 
 /** readTokens names the tokens that findings mention but the customer's file does not. */
@@ -266,7 +282,13 @@ export interface Line {
   note: string
 }
 
-export type FindingDetail = Finding & { fileLines: Line[]; chainLines: Line[] }
+export type FindingDetail = Finding & {
+  fileLines: Line[]
+  chainLines: Line[]
+  transactionIds: string[]
+  /** assets are the tokens that moved, without HBAR. */
+  assets: string[]
+}
 
 /** detailFindings attaches the exact file rows and chain events that each finding compares. */
 export function detailFindings(job: Job, ledger: Ledger): FindingDetail[] {
@@ -299,16 +321,18 @@ export function detailFindings(job: Job, ledger: Ledger): FindingDetail[] {
       return line(movement, at, event.consensusTimestamp, note)
     })
   }
+  const cited = (finding: Finding) => finding.events.flatMap((time) => events.get(time) ?? [])
   return ledger.reconciliation.findings.map((finding) => ({
     ...finding,
+    transactionIds: cited(finding).map((event) => event.transactionId),
+    assets: [...new Set(cited(finding).flatMap((event) => [...event.delta.keys()]))].filter(
+      (asset) => asset !== HBAR,
+    ),
     fileLines: finding.rows.flatMap((number) => {
       const row = rows.get(number)
       const at = row && new Date(row.atSeconds * 1000).toISOString()
       return row && at ? [line(row, at, `row ${number}`, row.description)] : []
     }),
-    chainLines: finding.events.flatMap((timestamp) => {
-      const event = events.get(timestamp)
-      return event ? chainLines(event) : []
-    }),
+    chainLines: cited(finding).flatMap(chainLines),
   }))
 }

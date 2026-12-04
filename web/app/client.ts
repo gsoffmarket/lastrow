@@ -59,6 +59,7 @@ export type FindingType = keyof typeof copy.review.types
 
 export interface Finding {
   position: number
+  suggestion: keyof typeof copy.review.suggestions | null
   decision: Decision | null
   finding: {
     id: string
