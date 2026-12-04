@@ -21,6 +21,7 @@ const MAPPING = {
   decimalSeparator: '.',
   feeIncluded: false,
   assets: [{ label: 'HBAR', id: 'HBAR', decimals: 8 }],
+  accounts: [{ label: '', id: '0.0.2' }],
 }
 
 async function createJob(): Promise<string> {
@@ -33,7 +34,7 @@ async function createJob(): Promise<string> {
     insert into jobs ${sql({
       user_id: user?.id,
       network: 'mainnet',
-      account_id: '0.0.2',
+      accounts: ['0.0.2'],
       starts_at: new Date('2026-01-01'),
       ends_at: new Date('2026-01-02'),
       file_name: 'a.csv',

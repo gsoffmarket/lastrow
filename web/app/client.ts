@@ -8,7 +8,7 @@ export type Column = keyof typeof copy.mapping.columns
 export interface JobSummary {
   id: string
   network: 'mainnet' | 'testnet'
-  account_id: string
+  accounts: string[]
   starts_at: string
   ends_at: string
   file_name: string
@@ -16,6 +16,7 @@ export interface JobSummary {
 }
 
 export interface Balance {
+  account: string
   asset: string
   label: string
   inFile: string
@@ -42,7 +43,7 @@ export interface Job extends JobSummary {
     balances: Balance[]
   } | null
   events: { id: string; at: string; message: string }[]
-  reports: { version: number; created_at: string; files: (keyof typeof copy.report.files)[] }[]
+  reports: { version: number; created_at: string; files: string[] }[]
 }
 
 export interface Line {

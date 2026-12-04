@@ -6,7 +6,8 @@ import { ErrorNote, Status } from '../../../status.tsx'
 
 const text = copy.mapping
 const COLUMNS = Object.keys(text.columns) as Column[]
-const CURRENCIES = ['sentCurrency', 'receivedCurrency', 'feeCurrency'] as const
+// Columns whose values the customer has to match to something exact.
+const NAMED = ['sentCurrency', 'receivedCurrency', 'feeCurrency', 'account'] as const
 
 interface Preview {
   header: string[]
@@ -14,6 +15,8 @@ interface Preview {
   columns: Partial<Record<Column, string>>
   labels: string[]
   tokens: { id: string; symbol: string }[]
+  accounts: string[]
+  accountLabels: string[]
 }
 
 interface Check {
@@ -25,19 +28,22 @@ interface Check {
 export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => void }) {
   const [chosen, setChosen] = useState<Preview['columns']>()
   const [assets, setAssets] = useState<Record<string, string>>({})
+  const [owners, setOwners] = useState<Record<string, string>>({})
   const [check, setCheck] = useState<Check>()
   const { isBusy, error, run } = useAction()
 
-  const currencies = CURRENCIES.flatMap((column) => {
+  const named = NAMED.flatMap((column) => {
     const name = chosen?.[column]
     return name ? [[column, name]] : []
   })
-  const query = chosen ? `?${new URLSearchParams(currencies)}` : ''
+  const query = chosen ? `?${new URLSearchParams(named)}` : ''
   const preview = useApi<Preview>(`/v1/jobs/${jobId}/preview${query}`)
   if (!preview.value) return <ErrorNote message={preview.error} />
-  const { header, rows, labels, tokens } = preview.value
+  const { header, rows, labels, tokens, accounts, accountLabels } = preview.value
   const columns = chosen ?? preview.value.columns
   const assetOf = (label: string) => assets[label] ?? (label.toUpperCase() === 'HBAR' ? 'HBAR' : '')
+
+  const ownerOf = (label: string) => owners[label] ?? (accounts.includes(label) ? label : '')
 
   const validate = (form: FormData) => {
     const mapping = {
@@ -46,6 +52,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
       dateOrder: form.get('dateOrder'),
       decimalSeparator: form.get('decimalSeparator'),
       feeIncluded: form.get('feeIncluded') === 'on',
+      accounts: accountLabels.filter(ownerOf).map((label) => ({ label, id: ownerOf(label) })),
       assets: labels.filter(assetOf).map((label) => ({ label, id: assetOf(label) })),
     }
     run(async () => {
@@ -106,7 +113,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
               <span>{text.columns[column]}</span>
               <select
                 className="field"
-                required={column === 'date'}
+                required={column === 'date' || (column === 'account' && accounts.length > 1)}
                 value={columns[column] ?? ''}
                 onChange={(event) => setChosen({ ...columns, [column]: event.target.value })}
               >
@@ -119,6 +126,28 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
           ))}
         </div>
       </section>
+      {columns.account && (
+        <section>
+          <h2 className="text-xl">{text.accountsTitle}</h2>
+          <div className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+            {accountLabels.map((label) => (
+              <label key={label} className="block space-y-2">
+                <span>{label}</span>
+                <select
+                  className="field"
+                  value={ownerOf(label)}
+                  onChange={(event) => setOwners({ ...owners, [label]: event.target.value })}
+                >
+                  <option value="">{text.noAccount}</option>
+                  {accounts.map((account) => (
+                    <option key={account}>{account}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+        </section>
+      )}
       <section>
         <h2 className="text-xl">{text.assetsTitle}</h2>
         <p className="mt-2 text-stone">{labels.length > 0 ? text.assetsLead : text.noAssets}</p>

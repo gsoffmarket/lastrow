@@ -50,7 +50,7 @@ export function applyCorrections(
   const unresolved = findings.filter((f) => !isApplied(f) && decisions.get(f.id) === undefined)
 
   const rowsByNumber = new Map(rows.map((row) => [row.number, row]))
-  const eventsByTime = new Map(events.map((event) => [event.consensusTimestamp, event]))
+  const eventsById = new Map(events.map((event) => [event.id, event]))
   const removed = new Set(applied.flatMap((finding) => finding.correction?.removeRows ?? []))
   const lines: Line[] = rows
     .filter((row) => !removed.has(row.number))
@@ -60,9 +60,9 @@ export function applyCorrections(
     if (!correction) continue
     const replaced = correction.removeRows.length === 1 ? correction.removeRows[0] : undefined
     const original = replaced === undefined ? undefined : rowsByNumber.get(replaced)
-    for (const timestamp of correction.addEvents) {
-      const event = eventsByTime.get(timestamp)
-      if (!event?.entries) throw new Error(`correction cites unusable event ${timestamp}`)
+    for (const id of correction.addEvents) {
+      const event = eventsById.get(id)
+      if (!event?.entries) throw new Error(`correction cites unusable event ${id}`)
       for (const [i, entry] of event.entries.entries()) {
         lines.push(toLine(event, entry, i === 0 ? original : undefined))
       }
@@ -76,6 +76,7 @@ export function applyCorrections(
 function toLine(event: ChainEvent, entry: Entry, original: Row | undefined): Line {
   return {
     ...entry,
+    account: event.account,
     tag: entry.tag || (original?.tag ?? ''),
     description: original?.description ?? '',
     netWorthAmount: '',

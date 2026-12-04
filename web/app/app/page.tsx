@@ -50,7 +50,7 @@ export default function Jobs() {
                         {job.file_name}
                       </Link>
                     </td>
-                    <td className="tabular-nums">{job.account_id}</td>
+                    <td className="tabular-nums">{job.accounts.join(', ')}</td>
                     <td className="tabular-nums">{formatPeriod(job)}</td>
                     <td>
                       <Status kind={KINDS[job.status]}>{copy.jobs.status[job.status]}</Status>

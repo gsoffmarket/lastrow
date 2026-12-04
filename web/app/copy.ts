@@ -100,7 +100,7 @@ export const copy = {
     title: 'Upload your transaction history',
     file: 'Accounting CSV',
     account: 'Hedera account',
-    accountHint: 'For example 0.0.1234 or an EVM address',
+    accountHint: 'For example 0.0.1234. Separate several with commas',
     network: 'Network',
     networks: { mainnet: 'Hedera mainnet', testnet: 'Hedera testnet' },
     from: 'First day (UTC)',
@@ -115,6 +115,7 @@ export const copy = {
     notInFile: 'Not in this file',
     columns: {
       date: 'Date',
+      account: 'Account or wallet name',
       sentAmount: 'Sent amount',
       sentCurrency: 'Sent currency',
       receivedAmount: 'Received amount',
@@ -127,6 +128,8 @@ export const copy = {
       description: 'Description',
       txRef: 'Transaction hash or ID',
     },
+    accountsTitle: 'Match each wallet name to its account',
+    noAccount: 'Not in this repair',
     assetsTitle: 'Choose the token, not just its symbol',
     assetsLead: 'Different tokens can share a symbol. Enter HBAR or the exact token ID.',
     noAssets: 'Choose the currency columns to list the currencies in your file.',
@@ -145,6 +148,7 @@ export const copy = {
         ? `All ${readable} rows can be read.`
         : `${readable} rows can be read and ${invalid} cannot. Correct the mapping or keep them in the unresolved report.`,
     errors: {
+      unmapped_account: 'The wallet has no matching account',
       bad_date: 'The date does not fit the chosen order',
       ambiguous_date: 'This hour does not exist or happens twice in that timezone',
       bad_amount: 'The amount cannot be read exactly',
@@ -192,6 +196,7 @@ export const copy = {
     matched: (n: number) => `${n} rows match the chain exactly`,
     unreadable: (n: number) => `${n} rows could not be read`,
     balances: {
+      account: 'Account',
       asset: 'Asset',
       inFile: 'Change in your file',
       onChain: 'Change on chain',
@@ -271,8 +276,9 @@ export const copy = {
     title: 'Downloads',
     version: (n: number) => `Version ${n}`,
     note: 'Uncertain corrections are left out. Import the file into a new, separate wallet first and compare the balances.',
+    corrected: (account: string) =>
+      account === '' ? 'Download corrected CSV' : `Download corrected CSV for ${account}`,
     files: {
-      'corrected-history.csv': 'Download corrected CSV',
       'changes.csv': 'Download change report',
       'unresolved.csv': 'Download unresolved records',
       'evidence.json': 'Download evidence',

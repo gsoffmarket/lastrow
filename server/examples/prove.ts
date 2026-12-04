@@ -14,7 +14,7 @@ const ledger = await buildLedger(
   {
     id: '',
     network: 'mainnet',
-    account_id: account,
+    accounts: [account],
     starts_at: new Date(from),
     ends_at: new Date(to),
     file: Buffer.from('Date,Amount\n'),
@@ -25,6 +25,7 @@ const ledger = await buildLedger(
       decimalSeparator: '.',
       feeIncluded: false,
       assets: [{ label: HBAR, id: HBAR, decimals: 8 }],
+      accounts: [],
     },
   },
   (path) => fetchMirror('mainnet', path),

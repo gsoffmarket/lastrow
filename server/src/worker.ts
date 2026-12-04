@@ -37,7 +37,7 @@ async function claimJob(sql: Sql): Promise<ClaimedJob | undefined> {
       where status = 'queued' or (status = 'running' and lease_until < now())
       order by id limit 1 for update skip locked
     )
-    returning id, network, account_id, starts_at, ends_at, file, mapping, attempt`
+    returning id, network, accounts, starts_at, ends_at, file, mapping, attempt`
   return job
 }
 
@@ -62,7 +62,6 @@ async function runJob(sql: Sql, job: ClaimedJob): Promise<void> {
     unreadableRows: ledger.statement.invalid.length,
     chainEvents: ledger.events.length,
     isHistoryComplete: ledger.isHistoryComplete,
-    snapshots: ledger.snapshots,
     balances: ledger.balances,
   }
   await sql.begin(async (tx) => {

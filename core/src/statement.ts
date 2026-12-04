@@ -9,6 +9,7 @@ const MAX_CELL_CHARS = 10_000
 /** COLUMNS are the meanings a column of the customer's file can have. */
 export const COLUMNS = [
   'date',
+  'account',
   'sentAmount',
   'sentCurrency',
   'receivedAmount',
@@ -39,12 +40,15 @@ export interface Mapping {
   /** feeIncluded is true when the sent amount already contains the fee. */
   feeIncluded: boolean
   assets: Asset[]
+  /** accounts ties wallet names in the account column to account IDs. Without that column, it has one. */
+  accounts: { label: string; id: string }[]
 }
 
 /** Row is one accounting line from the customer's file. */
 export interface Row extends Entry {
   /** number is the 1-based record in the file, counting the header as 1. */
   number: number
+  account: string
   atSeconds: number
   txRef: string
   description: string
@@ -52,7 +56,13 @@ export interface Row extends Entry {
   netWorthCurrency: string
 }
 
-export type RowError = 'bad_date' | 'ambiguous_date' | 'bad_amount' | 'unmapped_asset' | 'no_amount'
+export type RowError =
+  | 'unmapped_account'
+  | 'bad_date'
+  | 'ambiguous_date'
+  | 'bad_amount'
+  | 'unmapped_asset'
+  | 'no_amount'
 
 export interface Statement {
   rows: Row[]
@@ -105,6 +115,7 @@ export function readTable(bytes: Uint8Array): Table {
 
 const KNOWN_HEADERS: Record<Column, string[]> = {
   date: ['date', 'date (utc)', 'timestamp'],
+  account: ['account', 'account id', 'wallet'],
   sentAmount: ['sent amount'],
   sentCurrency: ['sent currency'],
   receivedAmount: ['received amount'],
@@ -128,25 +139,24 @@ export function detectColumns(header: string[]): Mapping['columns'] {
   return columns
 }
 
-/** labelsIn lists the currency names the mapped columns use, so each can be tied to an exact asset. */
-export function labelsIn(table: Table, columns: Mapping['columns']): string[] {
-  const indexes = [columns.sentCurrency, columns.receivedCurrency, columns.feeCurrency]
-    .filter((name) => name !== undefined)
-    .map((name) => table.header.indexOf(name))
-  const labels = new Set<string>()
+/** valuesIn lists the distinct values of some columns, so each name can be tied to something exact. */
+export function valuesIn(table: Table, names: (string | undefined)[]): string[] {
+  const indexes = names.map((name) => table.header.indexOf(name ?? '')).filter((i) => i >= 0)
+  const values = new Set<string>()
   for (const record of table.records) {
     for (const index of indexes) {
-      const label = record[index]?.trim()
-      if (label) labels.add(label)
+      const value = record[index]?.trim()
+      if (value) values.add(value)
     }
   }
-  return [...labels].sort()
+  return [...values].sort()
 }
 
 /** readStatement turns a parsed table into accounting lines. Unreadable rows are reported, never dropped. */
 export function readStatement(table: Table, mapping: Mapping): Statement {
   const indexes = new Map(COLUMNS.map((c) => [c, table.header.indexOf(mapping.columns[c] ?? '')]))
   const assets = new Map(mapping.assets.map((asset) => [asset.label, asset]))
+  const accounts = new Map(mapping.accounts.map(({ label, id }) => [label, id]))
   const toUtc = utcConverter(mapping.timezone)
   const statement: Statement = { rows: [], invalid: [] }
 
@@ -154,19 +164,25 @@ export function readStatement(table: Table, mapping: Mapping): Statement {
     const cell = (column: Column) => record[indexes.get(column) ?? -1]?.trim() ?? ''
     const amount = (value: Column, currency: Column) =>
       readAmount(cell(value), cell(currency), assets, mapping.decimalSeparator)
+    const account = mapping.columns.account
+      ? accounts.get(cell('account'))
+      : mapping.accounts[0]?.id
     const atSeconds = readDate(cell('date'), mapping.dateOrder, toUtc)
     const sent = amount('sentAmount', 'sentCurrency')
     const received = amount('receivedAmount', 'receivedCurrency')
     const fee = amount('feeAmount', 'feeCurrency')
 
     const number = i + 2
-    const error = [atSeconds, sent, received, fee].find((value) => typeof value === 'string')
-    if (error !== undefined || (!sent && !received && !fee)) {
+    const error = [account ? null : 'unmapped_account', atSeconds, sent, received, fee].find(
+      (value) => typeof value === 'string',
+    )
+    if (!account || error !== undefined || (!sent && !received && !fee)) {
       statement.invalid.push({ number, error: (error ?? 'no_amount') as RowError, cells: record })
       continue
     }
     const row: Row = {
       number,
+      account,
       atSeconds: atSeconds as number,
       sent: sent as Amount | null,
       received: received as Amount | null,

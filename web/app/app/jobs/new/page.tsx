@@ -52,7 +52,7 @@ export default function NewJob() {
           className="field"
           name="account"
           placeholder={text.accountHint}
-          pattern="\s*(0\.0\.\d+|0x[0-9a-fA-F]{40})\s*"
+          pattern="\s*(0\.0\.\d+|0x[0-9a-fA-F]{40})(\s*,\s*(0\.0\.\d+|0x[0-9a-fA-F]{40}))*\s*"
           title={text.accountHint}
           autoComplete="off"
           spellCheck={false}

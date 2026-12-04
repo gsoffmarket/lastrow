@@ -38,7 +38,7 @@ export default function JobPage() {
   return (
     <>
       <p className="text-stone tabular-nums">
-        {job.file_name} · {job.account_id} · {copy.upload.networks[job.network]} ·{' '}
+        {job.file_name} · {job.accounts.join(', ')} · {copy.upload.networks[job.network]} ·{' '}
         {formatPeriod(job)}
       </p>
       <ErrorNote message={error} />
