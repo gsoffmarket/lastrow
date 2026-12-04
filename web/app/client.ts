@@ -74,21 +74,30 @@ export interface Finding {
   }
 }
 
-/** send calls the API and throws an Error whose message can be shown to the customer. */
+/** Failure is a refused request. Its message can be shown, and its code says which field it is about. */
+export class Failure extends Error {
+  readonly code: string | undefined
+  constructor(message: string, code?: string) {
+    super(message)
+    this.code = code
+  }
+}
+
+/** send calls the API and throws a Failure when it refuses. */
 export async function send<T = void>(path: string, init: RequestInit = {}): Promise<T> {
   const isJson = typeof init.body === 'string'
   const response = await fetch(path, {
     ...init,
     headers: { ...(isJson && { 'content-type': 'application/json' }), ...init.headers },
   }).catch(() => {
-    throw new Error(copy.errors.offline)
+    throw new Failure(copy.errors.offline)
   })
   if (response.status === 401 && path !== '/v1/session') location.assign('/sign-in')
   // 402 is the normal answer to starting a paid repair. The job itself then carries the terms.
   if (response.status === 402) return undefined as T
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new Error(body?.error?.message ?? copy.errors.unexpected)
+    throw new Failure(body?.error?.message ?? copy.errors.unexpected, body?.error?.code)
   }
   return response.status === 204 || response.status === 202 ? (undefined as T) : response.json()
 }
@@ -120,19 +129,19 @@ export function useApi<T>(path: string, pollMs: (value: T) => number | null = ()
 /** useAction runs one request at a time and keeps its error for display next to the control. */
 export function useAction() {
   const [isBusy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
+  const [failure, setFailure] = useState<Failure>()
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true)
-    setError(undefined)
+    setFailure(undefined)
     try {
       await action()
-    } catch (failure) {
-      setError((failure as Error).message)
+    } catch (error) {
+      setFailure(error as Failure)
     } finally {
       setBusy(false)
     }
   }
-  return { isBusy, error, run }
+  return { isBusy, error: failure?.message, code: failure?.code, run }
 }
 
 /** formatPeriod shows the stored half-open period as the two days the customer chose. */
@@ -146,4 +155,11 @@ export function formatHbar(tinybars: string): string {
   const digits = tinybars.replace('-', '').padStart(9, '0')
   const hbar = `${digits.slice(0, -8)}.${digits.slice(-8)}`.replace(/\.?0+$/, '')
   return tinybars.startsWith('-') ? `-${hbar}` : hbar
+}
+
+/** useTitle names the page in the browser tab and for screen readers. */
+export function useTitle(title: string): void {
+  useEffect(() => {
+    document.title = `${title} · ${copy.name}`
+  }, [title])
 }

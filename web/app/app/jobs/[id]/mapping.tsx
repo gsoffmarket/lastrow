@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { type Column, send, useAction, useApi } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
+import { ScrollArea } from '../../../scroll-area.tsx'
 import { ErrorNote, Status } from '../../../status.tsx'
 
 const text = copy.mapping
@@ -81,7 +82,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
       </div>
       <section>
         <h2 className="text-xl">{text.previewTitle}</h2>
-        <div className="panel mt-4 overflow-x-auto">
+        <ScrollArea label={text.previewTitle}>
           <table className="w-full whitespace-nowrap">
             <thead>
               <tr>
@@ -103,7 +104,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollArea>
       </section>
       <section>
         <h2 className="text-xl">{text.columnsTitle}</h2>

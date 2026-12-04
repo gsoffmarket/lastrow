@@ -1,6 +1,7 @@
 /** copy holds every user-facing string, so wording can change or be translated without touching code. */
 export const copy = {
   name: 'LastRow',
+  skip: 'Skip to content',
   landing: {
     eyebrow: 'Hedera transaction reconciliation',
     title: 'Find missing crypto transactions. Repair your accounting CSV.',
@@ -263,6 +264,7 @@ export const copy = {
       differs: 'Does not agree',
       unknown: 'Not available',
     },
+    findings: 'Differences',
     all: 'All',
     types: {
       missing: 'Missing records',

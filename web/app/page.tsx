@@ -15,7 +15,7 @@ export default function Landing() {
           {copy.signIn.link}
         </Link>
       </header>
-      <main>
+      <main id="main">
         <section className="py-24">
           <p className="label">{text.eyebrow}</p>
           <h1 className="mt-6 max-w-[18ch] text-balance text-[40px] leading-none tracking-[-0.04em] md:text-[72px]">

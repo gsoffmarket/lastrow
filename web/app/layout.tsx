@@ -13,7 +13,15 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
-      <body className="font-sans antialiased">{children}</body>
+      <body className="font-sans antialiased">
+        <a
+          href="#main"
+          className="button button-primary fixed top-2 left-2 z-20 -translate-y-20 focus:translate-y-0"
+        >
+          {copy.skip}
+        </a>
+        {children}
+      </body>
     </html>
   )
 }

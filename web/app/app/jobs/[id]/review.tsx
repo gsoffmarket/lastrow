@@ -10,6 +10,7 @@ import {
   useAction,
 } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
+import { ScrollArea } from '../../../scroll-area.tsx'
 import { ErrorNote, Status } from '../../../status.tsx'
 
 const text = copy.review
@@ -81,6 +82,7 @@ export function Review({ job, onReport }: { job: Job; onReport: () => void }) {
       {page && total === 0 && <p className="text-base">{text.none}</p>}
       {total > 0 && (
         <section>
+          <h2 className="mb-4 text-xl">{text.findings}</h2>
           <div className="flex flex-wrap gap-2">
             {[null, ...(page?.counts.map((c) => c.type) ?? [])].map((option) => (
               <button
@@ -153,7 +155,7 @@ function Balances({ job }: { job: Job }) {
   const names = text.balances
   const hasSeveral = job.accounts.length > 1
   return (
-    <div className="panel overflow-x-auto">
+    <ScrollArea label={text.balances.check}>
       <table className="w-full min-w-[720px]">
         <thead>
           <tr>
@@ -190,7 +192,7 @@ function Balances({ job }: { job: Job }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollArea>
   )
 }
 

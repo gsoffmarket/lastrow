@@ -1,4 +1,5 @@
 import { copy } from '../copy.ts'
+import { ScrollArea } from '../scroll-area.tsx'
 import { Wordmark } from '../wordmark.tsx'
 import benchmark from './results.json'
 
@@ -13,14 +14,14 @@ export default function Evidence() {
       <header className="flex h-16 items-center">
         <Wordmark href="/" />
       </header>
-      <main className="py-16">
+      <main id="main" className="py-16">
         <h1 className="heading">{text.title}</h1>
         <div className="mt-8 max-w-[65ch] space-y-4 text-base leading-normal text-stone">
           {text.paragraphs.map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
           ))}
         </div>
-        <div className="panel mt-10 overflow-x-auto">
+        <ScrollArea label={text.title}>
           <table className="w-full min-w-[900px] tabular-nums">
             <thead>
               <tr>
@@ -52,7 +53,7 @@ export default function Evidence() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollArea>
         <a className="button mt-8" href={SOURCE}>
           {text.source}
         </a>
