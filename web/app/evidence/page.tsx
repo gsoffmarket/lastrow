@@ -44,11 +44,11 @@ export default function Evidence() {
                     </a>
                   </td>
                   <td>{run.hasReferences ? text.yes : text.no}</td>
-                  <td>{run.transactions}</td>
+                  <td>{run.transactions.toLocaleString('en')}</td>
                   <td>{text.of(run.recovered, run.removed)}</td>
                   <td>{text.of(run.damagedFound, run.damaged)}</td>
                   <td>{run.wrong}</td>
-                  <td>{run.baselineWrong}</td>
+                  <td>{run.baselineWrong.toLocaleString('en')}</td>
                 </tr>
               ))}
             </tbody>
