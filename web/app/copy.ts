@@ -487,6 +487,7 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   errors: {
     offline: 'We could not reach LastRow. Check your connection and try again.',
     unexpected: 'Something went wrong. Try again.',
+    unavailable: 'LastRow is not taking repairs right now. Please come back later.',
     retry: 'Try again',
     reference: (id: string) => `Reference: ${id}`,
     missingTitle: 'This page could not be found.',
