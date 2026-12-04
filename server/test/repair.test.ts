@@ -37,10 +37,10 @@ async function read<T>(response: Response | Promise<Response>): Promise<T> {
 }
 
 async function poll<T>(attempt: () => Promise<T | undefined>): Promise<T> {
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 60; i++) {
     const value = await attempt().catch(() => undefined)
     if (value !== undefined) return value
-    await new Promise((resolve) => setTimeout(resolve, 250))
+    await new Promise((resolve) => setTimeout(resolve, 1000))
   }
   throw new Error(`timed out waiting for ${attempt}`)
 }

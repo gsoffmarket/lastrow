@@ -16,7 +16,7 @@ import { ErrorNote, Status } from '../../../status.tsx'
 import { MappingForm } from './mapping.tsx'
 import { Review } from './review.tsx'
 
-const POLL_MS = 1500
+const POLL_MS = 3000
 const isWaiting = (job: Job) => job.status === 'awaiting_payment' || isWorking(job)
 const isWorking = (job: Job) => job.status === 'queued' || job.status === 'running'
 
