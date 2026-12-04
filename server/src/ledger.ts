@@ -1,0 +1,286 @@
+import { createHash } from 'node:crypto'
+import { type Delta, formatUnits, HBAR, sumDeltas } from '@lastrow/core/amount'
+import { type ChainEvent, decode, type Entry, entryDelta } from '@lastrow/core/chain'
+import { type Finding, type Reconciliation, reconcile } from '@lastrow/core/reconcile'
+import {
+  type Asset,
+  type Mapping,
+  readStatement,
+  readTable,
+  type Statement,
+} from '@lastrow/core/statement'
+import {
+  fetchMirror,
+  MirrorError,
+  type Network,
+  parseSnapshot,
+  parseToken,
+  parseTransactions,
+  type Snapshot,
+  type Token,
+} from './mirror.ts'
+import type { Sql } from './postgres.ts'
+
+/** TRANSACTIONS_MAX bounds the memory and Mirror Node load of one job. */
+export const TRANSACTIONS_MAX = 50_000
+const PAGE_SIZE = 100
+const TOKENS_MAX = 100
+
+export interface Job {
+  id: string
+  network: Network
+  account_id: string
+  starts_at: Date
+  ends_at: Date
+  file: Uint8Array
+  mapping: Mapping
+}
+
+/** JobError is a problem the customer can fix, with a message written for them. */
+export class JobError extends Error {}
+
+export const sha256 = (content: string | Uint8Array) =>
+  createHash('sha256').update(content).digest('hex')
+
+const seconds = (date: Date) => date.getTime() / 1000
+
+/** Read returns a Mirror Node body, from stored evidence when the job already has it. */
+type Read = (path: string) => Promise<string>
+
+/** recordingReader stores every response before it is used. onFetch runs after each new one. */
+export function recordingReader(sql: Sql, job: Job, onFetch: () => Promise<void>): Read {
+  const stored = storedReader(sql, job)
+  return async (path) => {
+    const known = await stored(path).catch(() => null)
+    if (known !== null) return known
+    const body = await fetchMirror(job.network, path)
+    await sql`insert into evidence ${sql({ job_id: job.id, path, body, sha256: sha256(body) })}`
+    await onFetch()
+    return body
+  }
+}
+
+/** storedReader never reaches the network, so a report uses exactly the evidence that was reviewed. */
+export function storedReader(sql: Sql, job: Job): Read {
+  return async (path) => {
+    const [row] = await sql`select body from evidence where job_id = ${job.id} and path = ${path}`
+    if (!row) throw new Error(`job ${job.id} has no evidence for ${path}`)
+    return row.body
+  }
+}
+
+export interface Balance {
+  asset: string
+  label: string
+  inFile: string
+  onChain: string
+  /** Null when the network has no snapshot that covers this asset. */
+  opening: string | null
+  closing: string | null
+  isProven: boolean | null
+}
+
+export interface Ledger {
+  statement: Statement
+  events: ChainEvent[]
+  reconciliation: Reconciliation
+  balances: Balance[]
+  isHistoryComplete: boolean
+  snapshots: { opening: string | null; closing: string | null }
+  tokens: Map<string, Token>
+}
+
+/** buildLedger derives everything a job knows from its file and its evidence. */
+export async function buildLedger(job: Job, read: Read): Promise<Ledger> {
+  const statement = readStatement(readTable(job.file), job.mapping)
+  const from = seconds(job.starts_at)
+  const to = seconds(job.ends_at)
+  const balancesAt = (time: number) =>
+    read(`/api/v1/balances?account.id=${job.account_id}&timestamp=lte:${time}`).then(parseSnapshot)
+  const opening = await balancesAt(from)
+  const closing = await balancesAt(to)
+
+  const events = await readEvents(job, read, opening?.timestamp ?? `${from - 1}.999999999`, to)
+  const isProven = proveBalances(events, opening, closing)
+  const isHistoryComplete = isProven.size > 0 && [...isProven.values()].every(Boolean)
+  const reconciliation = reconcile({
+    events,
+    rows: statement.rows,
+    scope: { fromSeconds: from, toSeconds: to },
+    assets: new Set(job.mapping.assets.map((asset) => asset.id)),
+    isHistoryComplete,
+  })
+
+  const tokens = await readTokens(events, reconciliation.findings, job.mapping.assets, read)
+  const outOfScope = new Set(reconciliation.outOfScopeRows)
+  const inFile = sumDeltas(
+    statement.rows.filter((row) => !outOfScope.has(row.number)).map(entryDelta),
+  )
+  const inScope = events.filter((event) => Number(event.consensusTimestamp) >= from)
+  const onChain = sumDeltas(inScope.map((event) => event.delta))
+  const balances = [...new Set([...inFile.keys(), ...onChain.keys()])].sort().map((asset) => {
+    const { symbol, decimals } = describe(asset, job.mapping.assets, tokens)
+    const format = (units: bigint | undefined) =>
+      units === undefined ? null : formatUnits(units, decimals)
+    return {
+      asset,
+      label: symbol,
+      inFile: formatUnits(inFile.get(asset) ?? 0n, decimals),
+      onChain: formatUnits(onChain.get(asset) ?? 0n, decimals),
+      opening: format(opening?.balances.get(asset)),
+      closing: format(closing?.balances.get(asset)),
+      isProven: isProven.get(asset) ?? null,
+    }
+  })
+  const snapshots = { opening: opening?.timestamp ?? null, closing: closing?.timestamp ?? null }
+  return { statement, events, reconciliation, balances, isHistoryComplete, snapshots, tokens }
+}
+
+async function readEvents(
+  job: Job,
+  read: Read,
+  after: string,
+  before: number,
+): Promise<ChainEvent[]> {
+  const events: ChainEvent[] = []
+  let count = 0
+  let previous = after
+  let path: string | null =
+    `/api/v1/transactions?account.id=${job.account_id}&timestamp=gt:${after}` +
+    `&timestamp=lt:${before}&order=asc&limit=${PAGE_SIZE}`
+  while (path !== null) {
+    const page = parseTransactions(await read(path))
+    count += page.records.length
+    if (count > TRANSACTIONS_MAX) {
+      throw new JobError(
+        `This period has more than ${TRANSACTIONS_MAX} transactions. Choose a shorter period.`,
+      )
+    }
+    for (const record of page.records) {
+      if (record.consensusTimestamp <= previous) {
+        throw new Error(`mirror node returned ${record.consensusTimestamp} after ${previous}`)
+      }
+      previous = record.consensusTimestamp
+      const event = decode(record, job.account_id)
+      if (event) events.push(event)
+    }
+    path = page.next
+  }
+  return events
+}
+
+/**
+ * proveBalances checks that the opening balance plus every movement gives the closing balance.
+ * Agreement to the last unit shows that no transaction is missing from the fetched history.
+ */
+function proveBalances(
+  events: ChainEvent[],
+  opening: Snapshot | null,
+  closing: Snapshot | null,
+): Map<string, boolean> {
+  const proven = new Map<string, boolean>()
+  if (!opening || !closing) return proven
+  const covered = events.filter((event) => event.consensusTimestamp <= closing.timestamp)
+  const moved: Delta = sumDeltas(covered.map((event) => event.delta))
+  const assets = new Set([...moved.keys(), ...opening.balances.keys(), ...closing.balances.keys()])
+  for (const asset of assets) {
+    const balanceIn = (snapshot: Snapshot) =>
+      snapshot.balances.get(asset) ?? (snapshot.isEveryToken ? 0n : undefined)
+    const before = balanceIn(opening)
+    const after = balanceIn(closing)
+    if (before === undefined || after === undefined) continue
+    proven.set(asset, before + (moved.get(asset) ?? 0n) === after)
+  }
+  return proven
+}
+
+/** readTokens names the tokens that findings mention but the customer's file does not. */
+async function readTokens(
+  events: ChainEvent[],
+  findings: Finding[],
+  assets: Asset[],
+  read: Read,
+): Promise<Map<string, Token>> {
+  const cited = new Set(findings.flatMap((finding) => finding.events))
+  const known = new Set([HBAR, ...assets.map((asset) => asset.id)])
+  const ids = new Set(
+    events
+      .filter((event) => cited.has(event.consensusTimestamp))
+      .flatMap((event) => [...event.delta.keys()])
+      .filter((id) => !known.has(id)),
+  )
+  const tokens = new Map<string, Token>()
+  for (const id of [...ids].slice(0, TOKENS_MAX)) {
+    try {
+      tokens.set(id, parseToken(await read(`/api/v1/tokens/${id}`)))
+    } catch (error) {
+      // A token the Mirror Node cannot describe is shown by its ID in raw units.
+      if (!(error instanceof MirrorError)) throw error
+    }
+  }
+  return tokens
+}
+
+function describe(asset: string, assets: Asset[], tokens: Map<string, Token>) {
+  const named = assets.find((a) => a.id === asset)
+  if (named) return { symbol: named.label, decimals: named.decimals }
+  if (asset === HBAR) return { symbol: HBAR, decimals: 8 }
+  return tokens.get(asset) ?? { symbol: `${asset} (smallest units)`, decimals: 0 }
+}
+
+/** Line is one side of a comparison, already formatted for people. */
+export interface Line {
+  at: string
+  source: string
+  sent: string | null
+  received: string | null
+  fee: string | null
+  note: string
+}
+
+export type FindingDetail = Finding & { fileLines: Line[]; chainLines: Line[] }
+
+/** detailFindings attaches the exact file rows and chain events that each finding compares. */
+export function detailFindings(job: Job, ledger: Ledger): FindingDetail[] {
+  const rows = new Map(ledger.statement.rows.map((row) => [row.number, row]))
+  const events = new Map(ledger.events.map((event) => [event.consensusTimestamp, event]))
+  const amount = (value: Entry['sent']) => {
+    if (!value) return null
+    const { symbol, decimals } = describe(value.asset, job.mapping.assets, ledger.tokens)
+    return `${formatUnits(value.units, decimals)} ${symbol}`
+  }
+  const line = (entry: Entry, at: string, source: string, note: string): Line => ({
+    at,
+    source,
+    sent: amount(entry.sent),
+    received: amount(entry.received),
+    fee: amount(entry.fee),
+    note,
+  })
+  const chainLines = (event: ChainEvent): Line[] => {
+    const at = new Date(Number(event.consensusTimestamp) * 1000).toISOString()
+    const note = event.result === 'SUCCESS' ? event.name : `${event.name} ${event.result}`
+    if (event.entries) {
+      return event.entries.map((e) => line(e, at, event.consensusTimestamp, e.tag || note))
+    }
+    // Without one accounting meaning, show each exact movement on its own line.
+    return [...event.delta].map(([asset, units]) => {
+      const value = { asset, units: units < 0n ? -units : units }
+      const sent = units < 0n ? value : null
+      const movement = { sent, received: sent ? null : value, fee: null, tag: '' }
+      return line(movement, at, event.consensusTimestamp, note)
+    })
+  }
+  return ledger.reconciliation.findings.map((finding) => ({
+    ...finding,
+    fileLines: finding.rows.flatMap((number) => {
+      const row = rows.get(number)
+      const at = row && new Date(row.atSeconds * 1000).toISOString()
+      return row && at ? [line(row, at, `row ${number}`, row.description)] : []
+    }),
+    chainLines: finding.events.flatMap((timestamp) => {
+      const event = events.get(timestamp)
+      return event ? chainLines(event) : []
+    }),
+  }))
+}

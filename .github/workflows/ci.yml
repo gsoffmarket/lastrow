@@ -12,6 +12,17 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: lastrow
+          POSTGRES_PASSWORD: lastrow
+        ports: ["54377:5432"]
+        options: --health-cmd "pg_isready -U lastrow" --health-interval 2s --health-retries 15
+      mail:
+        image: axllent/mailpit:v1.27
+        ports: ["54325:1025", "54380:8025"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -23,3 +34,4 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:integration

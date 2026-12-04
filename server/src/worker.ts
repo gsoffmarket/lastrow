@@ -1,0 +1,139 @@
+import { randomBytes } from 'node:crypto'
+import { createTransport } from 'nodemailer'
+import { config } from './config.ts'
+import {
+  buildLedger,
+  detailFindings,
+  type Job,
+  JobError,
+  recordingReader,
+  sha256,
+} from './ledger.ts'
+import { connect, migrate, type Sql } from './postgres.ts'
+
+const LEASE = '2 minutes'
+const ATTEMPTS_MAX = 5
+const IDLE_MS = 1000
+
+/** LeaseLost means another worker owns the job now, so this one must stop without writing. */
+class LeaseLost extends Error {}
+
+type ClaimedJob = Job & { attempt: number }
+
+async function claimJob(sql: Sql): Promise<ClaimedJob | undefined> {
+  const [job] = await sql<ClaimedJob[]>`
+    update jobs set status = 'running', attempt = attempt + 1,
+      lease_until = now() + ${LEASE}::interval
+    where id = (
+      select id from jobs
+      where status = 'queued' or (status = 'running' and lease_until < now())
+      order by id limit 1 for update skip locked
+    )
+    returning id, network, account_id, starts_at, ends_at, file, mapping, attempt`
+  return job
+}
+
+async function runJob(sql: Sql, job: ClaimedJob): Promise<void> {
+  const owned = sql`id = ${job.id} and attempt = ${job.attempt} and status = 'running'`
+  const say = (message: string) => sql`insert into job_events ${sql({ job_id: job.id, message })}`
+  const renewLease = async () => {
+    const renewed = await sql`
+      update jobs set lease_until = now() + ${LEASE}::interval where ${owned}`
+    if (renewed.count === 0) throw new LeaseLost()
+  }
+
+  await say('Checking your transaction history')
+  const ledger = await buildLedger(job, recordingReader(sql, job, renewLease))
+  const findings = detailFindings(job, ledger)
+  const result = {
+    matchedRows: ledger.reconciliation.matchedRows.length,
+    outOfScopeRows: ledger.reconciliation.outOfScopeRows.length,
+    unreadableRows: ledger.statement.invalid.length,
+    chainEvents: ledger.events.length,
+    isHistoryComplete: ledger.isHistoryComplete,
+    snapshots: ledger.snapshots,
+    balances: ledger.balances,
+  }
+  await sql.begin(async (tx) => {
+    const finished = await tx`
+      update jobs set status = 'ready', result = ${tx.json(result)}, lease_until = null
+      where ${owned}`
+    if (finished.count === 0) throw new LeaseLost()
+    for (const [position, finding] of findings.entries()) {
+      await tx`insert into findings ${tx({
+        job_id: job.id,
+        position,
+        id: finding.id,
+        finding: tx.json({ ...finding }),
+      })}`
+    }
+  })
+  await say(
+    `Compared ${ledger.events.length} on-chain events and found ${findings.length} differences`,
+  )
+}
+
+async function failJob(sql: Sql, job: ClaimedJob, error: unknown): Promise<void> {
+  if (error instanceof LeaseLost) return
+  const isFinal = error instanceof JobError || job.attempt >= ATTEMPTS_MAX
+  const message =
+    error instanceof JobError
+      ? error.message
+      : 'We could not read the full transaction history. Try again later.'
+  console.error(JSON.stringify({ event: 'job_error', job: job.id, isFinal, error: String(error) }))
+  await sql`
+    update jobs set lease_until = now() + interval '15 seconds',
+      status = ${isFinal ? 'failed' : 'running'}, error = ${isFinal ? message : null}
+    where id = ${job.id} and attempt = ${job.attempt}`
+}
+
+const mailer = createTransport(config.SMTP_URL)
+
+/**
+ * sendSignInLink sends the oldest waiting link. The token is committed before the email leaves, so
+ * it already works when the email arrives. A failed send puts the link back in line.
+ */
+async function sendSignInLink(sql: Sql): Promise<boolean> {
+  const token = randomBytes(32).toString('base64url')
+  const [link] = await sql`
+    update sign_in_links set sent_at = now(), token_hash = ${Buffer.from(sha256(token), 'hex')}
+    where id = (
+      select id from sign_in_links
+      where sent_at is null and requested_at > now() - interval '15 minutes'
+      order by requested_at limit 1 for update skip locked
+    )
+    returning id, email`
+  if (!link) return false
+  try {
+    await mailer.sendMail({
+      from: config.MAIL_FROM,
+      to: link.email,
+      subject: 'Sign in to LastRow',
+      text: `Open this link to sign in. It works once and expires in 15 minutes.\n\n${config.APP_URL}/auth/verify#${token}\n\nIf you did not ask for it, ignore this email.`,
+    })
+  } catch (error) {
+    await sql`update sign_in_links set sent_at = null, token_hash = null where id = ${link.id}`
+    throw error
+  }
+  return true
+}
+
+const sql = connect(config.DATABASE_URL)
+await migrate(sql)
+let isStopping = false
+process.once('SIGTERM', () => {
+  isStopping = true
+})
+
+while (!isStopping) {
+  try {
+    const hasSent = await sendSignInLink(sql)
+    const job = await claimJob(sql)
+    if (job) await runJob(sql, job).catch((error) => failJob(sql, job, error))
+    else if (!hasSent) await new Promise((resolve) => setTimeout(resolve, IDLE_MS))
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'worker_error', error: String(error) }))
+    await new Promise((resolve) => setTimeout(resolve, IDLE_MS))
+  }
+}
+await sql.end()
