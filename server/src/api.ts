@@ -33,6 +33,7 @@ import { buildLedger, type Job, sha256, storedReader } from './ledger.ts'
 import { fetchMirror, MirrorError, parseAccountId, parseToken, parseTokens } from './mirror.ts'
 import {
   challengeFor,
+  FacilitatorUnavailable,
   openPayment,
   PaymentRejected,
   recognizeRevenue,
@@ -57,6 +58,8 @@ class ApiError extends Error {
   }
 }
 
+const paymentServiceDown = () =>
+  new ApiError(503, 'PROVIDER_UNAVAILABLE', 'The payment service did not answer. Try again.')
 const notStartable = () =>
   new ApiError(409, 'CONFLICT', 'Confirm the column mapping before starting, and start only once.')
 const notFound = () => new ApiError(404, 'NOT_FOUND', 'We could not find this repair.')
@@ -84,14 +87,17 @@ app.addContentTypeParser(
   (_request, body, done) => done(null, body),
 )
 
-app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
+app.setErrorHandler((failure: Error & { statusCode?: number }, request, reply) => {
+  const error = failure instanceof FacilitatorUnavailable ? paymentServiceDown() : failure
   const status = error instanceof ApiError ? error.status : (error.statusCode ?? 500)
-  if (status >= 500) request.log.error(error)
-  const code = error instanceof ApiError ? error.code : status === 429 ? 'RATE_LIMITED' : 'INVALID'
+  if (status >= 500) request.log.error(failure)
+  // Only a deliberate refusal may explain itself. Anything else could leak internals.
+  const isPublic = error instanceof ApiError || status < 500
+  const fallback = status === 429 ? 'RATE_LIMITED' : status < 500 ? 'INVALID' : 'INTERNAL'
   return reply.status(status).send({
     error: {
-      code: status >= 500 ? 'INTERNAL' : code,
-      message: status >= 500 ? 'Something went wrong. Try again.' : error.message,
+      code: error instanceof ApiError ? error.code : fallback,
+      message: isPublic ? error.message : 'Something went wrong. Try again.',
       requestId: request.id,
     },
   })
