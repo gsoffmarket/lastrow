@@ -19,6 +19,7 @@ import { beat } from './status.ts'
 const LEASE = '2 minutes'
 const ATTEMPTS_MAX = 5
 const IDLE_MS = 1000
+const EMAIL_ATTEMPTS_MAX = 5
 const PAYMENT_CHECK_MS = 5000
 const INSERT_ROWS_MAX = 1000
 const RETENTION = '30 days'
@@ -102,16 +103,18 @@ const mailer = createTransport(config.SMTP_URL)
 
 /**
  * sendSignInLink sends the oldest waiting link. The token is committed before the email leaves, so
- * it already works when the email arrives. A failed send puts the link back in line.
+ * it already works when the email arrives. A failed send goes to the back of the line, so an address
+ * that is always refused cannot hold up the others.
  */
 async function sendSignInLink(sql: Sql): Promise<boolean> {
   const token = randomBytes(32).toString('base64url')
   const [link] = await sql`
-    update sign_in_links set sent_at = now(), token_hash = ${Buffer.from(sha256(token), 'hex')}
+    update sign_in_links set sent_at = now(), attempts = attempts + 1, token_hash = ${Buffer.from(sha256(token), 'hex')}
     where id = (
       select id from sign_in_links
-      where sent_at is null and requested_at > now() - interval '15 minutes'
-      order by requested_at limit 1 for update skip locked
+      where sent_at is null and attempts < ${EMAIL_ATTEMPTS_MAX}
+        and requested_at > now() - interval '15 minutes'
+      order by attempts, requested_at limit 1 for update skip locked
     )
     returning id, email`
   if (!link) return false
