@@ -259,10 +259,17 @@ app.delete('/v1/jobs/:id', { schema: { params: jobParams } }, async (request, re
   return reply.status(204).send()
 })
 
-app.get('/v1/jobs/:id/preview', { schema: { params: jobParams } }, async (request) => {
+const currencyColumns = z.strictObject({
+  sentCurrency: z.string().max(200).optional(),
+  receivedCurrency: z.string().max(200).optional(),
+  feeCurrency: z.string().max(200).optional(),
+})
+const previewSchema = { params: jobParams, querystring: currencyColumns }
+
+app.get('/v1/jobs/:id/preview', { schema: previewSchema }, async (request) => {
   const job = await jobOf(request, request.params.id)
   const table = readTable(job.file)
-  const columns = detectColumns(table.header)
+  const columns = { ...detectColumns(table.header), ...request.query }
   const path = `/api/v1/tokens?account.id=${job.account_id}&limit=${PAGE_SIZE_MAX}`
   return {
     header: table.header,

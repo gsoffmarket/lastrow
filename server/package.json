@@ -7,7 +7,7 @@
     "typecheck": "tsc -p .",
     "api": "node --env-file-if-exists=../.env src/api.ts",
     "worker": "node --env-file-if-exists=../.env src/worker.ts",
-    "dev": "pnpm run --parallel '/^(api|worker)$/'"
+    "dev": "PORT=4000 pnpm run --parallel '/^(api|worker)$/'"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",

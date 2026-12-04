@@ -12,7 +12,10 @@
     "format": "biome check --write .",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run --project core",
-    "test:integration": "vitest run --project server"
+    "test:integration": "vitest run --project server",
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm --filter @lastrow/web build",
+    "test:e2e": "pnpm --filter @lastrow/web e2e"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

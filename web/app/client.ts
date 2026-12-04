@@ -1,0 +1,129 @@
+'use client'
+import { useCallback, useEffect, useState } from 'react'
+import { copy } from './copy.ts'
+
+export type JobStatus = keyof typeof copy.jobs.status
+export type Column = keyof typeof copy.mapping.columns
+
+export interface JobSummary {
+  id: string
+  network: 'mainnet' | 'testnet'
+  account_id: string
+  starts_at: string
+  ends_at: string
+  file_name: string
+  status: JobStatus
+}
+
+export interface Balance {
+  asset: string
+  label: string
+  inFile: string
+  onChain: string
+  closing: string | null
+  isProven: boolean | null
+}
+
+export interface Job extends JobSummary {
+  error: string | null
+  result: {
+    matchedRows: number
+    unreadableRows: number
+    isHistoryComplete: boolean
+    balances: Balance[]
+  } | null
+  events: { id: string; at: string; message: string }[]
+  reports: { version: number; created_at: string; files: (keyof typeof copy.report.files)[] }[]
+}
+
+export interface Line {
+  at: string
+  source: string
+  sent: string | null
+  received: string | null
+  fee: string | null
+  note: string
+}
+
+export type Decision = 'accept' | 'keep_original'
+export type FindingType = keyof typeof copy.review.types
+
+export interface Finding {
+  position: number
+  decision: Decision | null
+  finding: {
+    id: string
+    type: FindingType
+    reason: keyof typeof copy.review.reasons
+    rows: number[]
+    correction: object | null
+    automatic: boolean
+    fileLines: Line[]
+    chainLines: Line[]
+  }
+}
+
+/** send calls the API and throws an Error whose message can be shown to the customer. */
+export async function send<T = void>(path: string, init: RequestInit = {}): Promise<T> {
+  const isJson = typeof init.body === 'string'
+  const response = await fetch(path, {
+    ...init,
+    headers: { ...(isJson && { 'content-type': 'application/json' }), ...init.headers },
+  }).catch(() => {
+    throw new Error(copy.errors.offline)
+  })
+  if (response.status === 401 && path !== '/v1/session') location.assign('/sign-in')
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(body?.error?.message ?? copy.errors.unexpected)
+  }
+  return response.status === 204 || response.status === 202 ? (undefined as T) : response.json()
+}
+
+/** useApi loads a resource and reloads it every pollMs while pollMs is set. */
+export function useApi<T>(path: string, pollMs: (value: T) => number | null = () => null) {
+  const [value, setValue] = useState<T>()
+  const [error, setError] = useState<string>()
+  const load = useCallback(async () => {
+    try {
+      setValue(await send<T>(path))
+      setError(undefined)
+    } catch (failure) {
+      setError((failure as Error).message)
+    }
+  }, [path])
+  useEffect(() => {
+    load()
+  }, [load])
+  const delay = value === undefined ? null : pollMs(value)
+  useEffect(() => {
+    if (delay === null) return
+    const timer = setInterval(load, delay)
+    return () => clearInterval(timer)
+  }, [delay, load])
+  return { value, error, load }
+}
+
+/** useAction runs one request at a time and keeps its error for display next to the control. */
+export function useAction() {
+  const [isBusy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      await action()
+    } catch (failure) {
+      setError((failure as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { isBusy, error, run }
+}
+
+/** formatPeriod shows the stored half-open period as the two days the customer chose. */
+export function formatPeriod(job: JobSummary): string {
+  const lastDay = new Date(Date.parse(job.ends_at) - 1).toISOString()
+  return `${job.starts_at.slice(0, 10)} – ${lastDay.slice(0, 10)}`
+}
