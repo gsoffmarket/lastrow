@@ -55,8 +55,8 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
   }
   const start = () =>
     run(async () => {
-      await send(`/v1/jobs/${jobId}/start`, { method: 'POST' })
-      onStart()
+      // The job may wait for a memo payment even if the x402 service is down, so always reload it.
+      await send(`/v1/jobs/${jobId}/start`, { method: 'POST' }).finally(onStart)
     })
 
   return (

@@ -32,6 +32,9 @@ export interface Payment {
 /** PaymentRejected means no money moved and the customer may try again. */
 export class PaymentRejected extends Error {}
 
+/** FacilitatorUnavailable means the x402 service could not be reached. Nothing was submitted. */
+export class FacilitatorUnavailable extends Error {}
+
 /** openPayment fixes the price of a job. Asking again returns the same payment. */
 export async function openPayment(sql: Sql, jobId: string): Promise<Payment | null> {
   const terms = config.payments
@@ -57,9 +60,25 @@ export async function openPayment(sql: Sql, jobId: string): Promise<Payment | nu
 
 const facilitator = () => new HTTPFacilitatorClient({ url: config.payments?.X402_FACILITATOR_URL })
 
+const READ_ATTEMPTS_MAX = 3
+
+/** readFacilitator retries calls that only read. Settlement never goes through here. */
+async function readFacilitator<T>(read: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await read()
+    } catch (error) {
+      if (attempt === READ_ATTEMPTS_MAX) throw new FacilitatorUnavailable(String(error))
+      await new Promise((resolve) =>
+        setTimeout(resolve, 2 ** attempt * 250 * (0.5 + Math.random())),
+      )
+    }
+  }
+}
+
 async function requirementsFor(payment: Payment): Promise<PaymentRequirements> {
   const network = `hedera:${payment.network}` as const
-  const { kinds } = await facilitator().getSupported()
+  const { kinds } = await readFacilitator(() => facilitator().getSupported())
   const kind = kinds.find((k) => k.network === network && k.scheme === 'exact')
   if (!kind) throw new Error(`the x402 facilitator does not support ${network}`)
   return {
@@ -107,7 +126,7 @@ export async function submitPayment(
     throw new PaymentRejected('The signed transfer does not pay the quoted amount')
   }
   const requirements = await requirementsFor(payment)
-  const check = await facilitator().verify(payload, requirements)
+  const check = await readFacilitator(() => facilitator().verify(payload, requirements))
   if (!check.isValid) {
     throw new PaymentRejected(
       `The payment is not valid (${check.invalidReason ?? 'no reason given'})`,
