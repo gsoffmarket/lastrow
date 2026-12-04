@@ -60,6 +60,15 @@ test('never confirms either of two equal movements at the same time', () => {
   expect(summary(findings)).toEqual(['ambiguous several_possible_matches'])
 })
 
+test('tells equal payments apart only when the clock of the file is exact', () => {
+  const events = Array.from({ length: 30 }, (_, i) => event(START + i * 18, -1000n))
+  const rows = exportRows(events, false).filter((_, i) => i !== 12)
+  expect(summary(run(events, rows).findings)).toEqual(['missing on_chain_not_in_file auto'])
+
+  const late = rows.map((row) => ({ ...row, atSeconds: row.atSeconds + 3 }))
+  expect(run(events, late).findings.filter((finding) => finding.automatic)).toEqual([])
+})
+
 test('does not add an event that a row in the wrong timezone may already describe', () => {
   const events = [event(START, -1000n)]
   const rows = exportRows(events, false).map((r) => ({ ...r, atSeconds: r.atSeconds + 3600 }))
