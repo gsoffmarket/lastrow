@@ -113,7 +113,7 @@ export default function OperatorPage() {
         <ul className="mt-4 space-y-2 text-stone tabular-nums">
           {value.spends.map((spend) => (
             <li key={spend.id}>
-              {formatHbar(spend.tinybars)} HBAR · {spend.kind} · {spend.payee} ·{' '}
+              {formatHbar(spend.tinybars)} · {spend.kind} · {spend.payee} ·{' '}
               {spend.reason ?? spend.status}
             </li>
           ))}
@@ -124,7 +124,7 @@ export default function OperatorPage() {
         <ul className="mt-4 space-y-2 text-stone tabular-nums">
           {value.history.map((entry) => (
             <li key={entry.id}>
-              {entry.at.slice(0, 16).replace('T', ' ')} UTC · {entry.email} · {entry.action}
+              {copy.utc(entry.at.slice(0, 16).replace('T', ' '))} · {entry.email} · {entry.action}
             </li>
           ))}
         </ul>

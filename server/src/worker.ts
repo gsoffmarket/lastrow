@@ -45,14 +45,15 @@ async function claimJob(sql: Sql): Promise<ClaimedJob | undefined> {
 
 async function runJob(sql: Sql, job: ClaimedJob): Promise<void> {
   const owned = sql`id = ${job.id} and attempt = ${job.attempt} and status = 'running'`
-  const say = (message: string) => sql`insert into job_events ${sql({ job_id: job.id, message })}`
+  const say = (code: string, counts: number[] = []) =>
+    sql`insert into job_events ${sql({ job_id: job.id, code, counts })}`
   const renewLease = async () => {
     const renewed = await sql`
       update jobs set lease_until = now() + ${LEASE}::interval where ${owned}`
     if (renewed.count === 0) throw new LeaseLost()
   }
 
-  await say('Checking your transaction history')
+  await say('checking')
   const ledger = await buildLedger(job, recordingReader(sql, job, renewLease))
   // Whatever needs a person comes first.
   const findings = detailFindings(job, ledger).sort(
@@ -83,23 +84,18 @@ async function runJob(sql: Sql, job: ClaimedJob): Promise<void> {
       await tx`insert into findings ${tx(rows.slice(i, i + INSERT_ROWS_MAX))}`
     }
   })
-  await say(
-    `Compared ${ledger.events.length} on-chain events and found ${findings.length} differences`,
-  )
+  await say('compared', [ledger.events.length, findings.length])
 }
 
 async function failJob(sql: Sql, job: ClaimedJob, error: unknown): Promise<void> {
   if (error instanceof LeaseLost) return
   const isFinal = error instanceof JobError || job.attempt >= ATTEMPTS_MAX
-  const message =
-    error instanceof JobError
-      ? error.message
-      : 'We could not read the full transaction history. Try again later.'
+  const code = error instanceof JobError ? error.code : 'history_unavailable'
   console.error(JSON.stringify({ event: 'job_error', job: job.id, isFinal, error: String(error) }))
   await sql`
     update jobs set lease_until = now() + interval '15 seconds',
-      status = ${isFinal ? 'failed' : 'running'}, error = ${isFinal ? message : null}
-    where id = ${job.id} and attempt = ${job.attempt}`
+      status = ${isFinal ? 'failed' : 'running'}, error = ${isFinal ? code : null}
+    where id = ${job.id} and attempt = ${job.attempt} and status = 'running'`
 }
 
 const mailer = createTransport(config.SMTP_URL)

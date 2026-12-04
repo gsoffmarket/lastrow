@@ -43,7 +43,16 @@ export default function NewJob() {
   }
   return (
     <form onSubmit={submit} className="max-w-xl space-y-6">
-      <h1 className="heading">{text.title}</h1>
+      <div>
+        <h1 className="heading">{text.title}</h1>
+        <a
+          className="mt-4 inline-block text-stone underline underline-offset-4"
+          href="/template.csv"
+          download
+        >
+          {text.template}
+        </a>
+      </div>
       <Field label={text.file} error={errorOf('file')}>
         {(control) => (
           <input
@@ -71,7 +80,7 @@ export default function NewJob() {
           />
         )}
       </Field>
-      <label className="block space-y-2">
+      <label className="grid gap-2">
         <span>{text.network}</span>
         <select className="field" name="network">
           <option value="mainnet">{text.networks.mainnet}</option>
@@ -79,7 +88,7 @@ export default function NewJob() {
         </select>
       </label>
       <div className="grid gap-6 sm:grid-cols-2">
-        <label className="block space-y-2">
+        <label className="grid gap-2">
           <span>{text.from}</span>
           <input className="field" type="date" name="from" required />
         </label>

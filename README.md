@@ -113,7 +113,7 @@ Settings are environment variables, listed in [.env.example](.env.example).
 
 ## API reference
 
-The running server describes itself at `/v1/openapi.json`. Create a key under **API keys** in the app.
+The running server describes itself at `/v1/openapi.json`. Create a key under **Settings** in the app. The developer page at `/developers` walks through every step.
 
 | Request                     | Purpose                                        |
 | --------------------------- | ---------------------------------------------- |

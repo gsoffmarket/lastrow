@@ -1,17 +1,9 @@
-'use client'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { send } from '../client.ts'
 import { copy } from '../copy.ts'
 import { Wordmark } from '../wordmark.tsx'
 
 export default function WorkspaceLayout({ children }: { children: ReactNode }) {
-  const router = useRouter()
-  const signOut = async () => {
-    await send('/v1/session', { method: 'DELETE' })
-    router.replace('/')
-  }
   return (
     <>
       <header className="sticky top-0 z-10 border-line border-b bg-canvas">
@@ -21,16 +13,9 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
             <Link href="/app/jobs/new" className="button">
               {copy.jobs.create}
             </Link>
-            <Link href="/app/keys" className="px-2 py-3 text-stone hover:text-bone max-sm:hidden">
-              {copy.keys.title}
+            <Link href="/app/settings" className="px-2 py-3 text-stone hover:text-bone">
+              {copy.settings.title}
             </Link>
-            <button
-              type="button"
-              className="px-2 py-3 text-stone hover:text-bone"
-              onClick={signOut}
-            >
-              {copy.signIn.out}
-            </button>
           </nav>
         </div>
       </header>

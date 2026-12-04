@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import {
   type Decision,
+  describeEvent,
   type Finding,
   type FindingType,
   type Job,
@@ -24,6 +25,7 @@ interface Page {
 export function Review({ job, onReport }: { job: Job; onReport: () => void }) {
   const [type, setType] = useState<FindingType | null>(null)
   const [page, setPage] = useState<Page>()
+  const [isLocalTime, setLocalTime] = useState(false)
   const { isBusy, error, run } = useAction()
   const base = `/v1/jobs/${job.id}`
   const read = (after = -1) =>
@@ -82,7 +84,16 @@ export function Review({ job, onReport }: { job: Job; onReport: () => void }) {
       {page && total === 0 && <p className="text-base">{text.none}</p>}
       {total > 0 && (
         <section>
-          <h2 className="mb-4 text-xl">{text.findings}</h2>
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <h2 className="text-xl">{text.findings}</h2>
+            <button
+              type="button"
+              className="py-2 text-stone underline underline-offset-4 hover:text-bone"
+              onClick={() => setLocalTime(!isLocalTime)}
+            >
+              {isLocalTime ? text.showUtc : text.showLocal}
+            </button>
+          </div>
           <div className="flex flex-wrap gap-2">
             {[null, ...(page?.counts.map((c) => c.type) ?? [])].map((option) => (
               <button
@@ -116,6 +127,7 @@ export function Review({ job, onReport }: { job: Job; onReport: () => void }) {
                 item={item}
                 network={job.network}
                 isBusy={isBusy}
+                isLocalTime={isLocalTime}
                 onDecide={(decision) => decide([item], decision)}
               />
             ))}
@@ -131,7 +143,7 @@ export function Review({ job, onReport }: { job: Job; onReport: () => void }) {
         <h2 className="text-xl">{text.activity}</h2>
         <ol className="mt-4 space-y-2 text-stone">
           {job.events.toReversed().map((event) => (
-            <li key={event.id}>{event.message}</li>
+            <li key={event.id}>{describeEvent(event)}</li>
           ))}
         </ol>
       </section>
@@ -200,10 +212,11 @@ interface FindingRowProps {
   item: Finding
   network: Job['network']
   isBusy: boolean
+  isLocalTime: boolean
   onDecide: (decision: Decision) => void
 }
 
-function FindingRow({ item, network, isBusy, onDecide }: FindingRowProps) {
+function FindingRow({ item, network, isBusy, isLocalTime, onDecide }: FindingRowProps) {
   const { finding, decision } = item
   const state = decision ?? (finding.automatic ? 'automatic' : 'open')
   const isRepaired = state === 'automatic' || state === 'accept'
@@ -220,8 +233,13 @@ function FindingRow({ item, network, isBusy, onDecide }: FindingRowProps) {
         <p className="mt-2 max-w-[75ch]">{text.suggestion(text.suggestions[item.suggestion])}</p>
       )}
       <div className="mt-4 grid gap-6 md:grid-cols-2">
-        <Side title={text.inFile} lines={finding.fileLines} />
-        <Side title={text.onChain} lines={finding.chainLines} network={network} />
+        <Side title={text.inFile} lines={finding.fileLines} isLocalTime={isLocalTime} />
+        <Side
+          title={text.onChain}
+          lines={finding.chainLines}
+          isLocalTime={isLocalTime}
+          network={network}
+        />
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {finding.correction && !isRepaired && (
@@ -249,13 +267,26 @@ function FindingRow({ item, network, isBusy, onDecide }: FindingRowProps) {
   )
 }
 
+const localTime = new Intl.DateTimeFormat('sv-SE', {
+  dateStyle: 'short',
+  timeStyle: 'medium',
+})
+
+/** formatTime always names the timezone, so a local time is never mistaken for the recorded one. */
+function formatTime(at: string, isLocal: boolean): string {
+  if (!isLocal) return copy.utc(at.slice(0, 19).replace('T', ' '))
+  return `${localTime.format(new Date(at))} ${localTime.resolvedOptions().timeZone}`
+}
+
 function Side({
   title,
   lines,
+  isLocalTime,
   network,
 }: {
   title: string
   lines: Line[]
+  isLocalTime: boolean
   network?: Job['network']
 }) {
   return (
@@ -266,7 +297,7 @@ function Side({
         // biome-ignore lint/suspicious/noArrayIndexKey: one source can hold several identical lines
         <div key={i} className="mt-2 tabular-nums">
           <p className="text-stone">
-            {line.at.slice(0, 19).replace('T', ' ')} UTC · {line.note || line.source}
+            {formatTime(line.at, isLocalTime)} · {line.note || line.source}
           </p>
           {(['sent', 'received', 'fee'] as const).map(
             (kind) =>

@@ -60,16 +60,12 @@ function Books({ agent }: { agent: Agent }) {
             {ROWS.map((row) => (
               <tr key={row} className="first:border-t-0!">
                 <td className="text-stone">{text.rows[row]}</td>
-                <td className="whitespace-nowrap text-right">
-                  {formatHbar(agent.tinybars[row])} HBAR
-                </td>
+                <td className="whitespace-nowrap text-right">{formatHbar(agent.tinybars[row])}</td>
               </tr>
             ))}
             <tr>
               <td>{text.balance}</td>
-              <td className="whitespace-nowrap text-right">
-                {formatHbar(agent.balanceTinybars)} HBAR
-              </td>
+              <td className="whitespace-nowrap text-right">{formatHbar(agent.balanceTinybars)}</td>
             </tr>
           </tbody>
         </table>

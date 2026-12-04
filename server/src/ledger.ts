@@ -48,8 +48,14 @@ export interface Job {
   mapping: Mapping
 }
 
-/** JobError is a problem the customer can fix, with a message written for them. */
-export class JobError extends Error {}
+/** JobError is a problem the customer can fix. The interface has words for each code. */
+export class JobError extends Error {
+  readonly code: 'too_many_transactions'
+  constructor(code: JobError['code'], message: string) {
+    super(message)
+    this.code = code
+  }
+}
 
 export const sha256 = (content: string | Uint8Array) =>
   createHash('sha256').update(content).digest('hex')
@@ -214,9 +220,7 @@ async function readEvents(
   while (path !== null) {
     const page = parseTransactions(await read(path))
     if (records.length + page.records.length > TRANSACTIONS_MAX) {
-      throw new JobError(
-        `Account ${account} has more than ${TRANSACTIONS_MAX} transactions in this period. Choose a shorter one.`,
-      )
+      throw new JobError('too_many_transactions', `account ${account} has over ${TRANSACTIONS_MAX}`)
     }
     for (const record of page.records) {
       if (record.consensusTimestamp <= previous) {

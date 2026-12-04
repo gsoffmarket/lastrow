@@ -31,18 +31,21 @@ export interface Payment {
   tinybars: string
   memo: string
   status: keyof typeof copy.payment.states
+  transaction_id: string | null
+  refund: string | null
+  refund_id: string | null
 }
 
 export interface Job extends JobSummary {
   payment: Payment | null
-  error: string | null
+  error: keyof typeof copy.progress.errors | null
   result: {
     matchedRows: number
     unreadableRows: number
     isHistoryComplete: boolean
     balances: Balance[]
   } | null
-  events: { id: string; at: string; message: string }[]
+  events: { id: string; at: string; code: keyof typeof copy.progress.events; counts: number[] }[]
   reports: { version: number; created_at: string; files: string[] }[]
 }
 
@@ -97,7 +100,9 @@ export async function send<T = void>(path: string, init: RequestInit = {}): Prom
   if (response.status === 402) return undefined as T
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new Failure(body?.error?.message ?? copy.errors.unexpected, body?.error?.code)
+    const { message = copy.errors.unexpected, code, requestId } = body?.error ?? {}
+    const reference = response.status >= 500 && requestId ? copy.errors.reference(requestId) : ''
+    throw new Failure(`${message} ${reference}`.trim(), code)
   }
   return response.status === 204 || response.status === 202 ? (undefined as T) : response.json()
 }
@@ -150,11 +155,17 @@ export function formatPeriod(job: JobSummary): string {
   return `${job.starts_at.slice(0, 10)} – ${lastDay.slice(0, 10)}`
 }
 
+/** describeEvent puts a recorded step into words. */
+export function describeEvent({ code, counts }: Job['events'][number]): string {
+  const say: (...counts: number[]) => string = copy.progress.events[code]
+  return say(...counts)
+}
+
 /** formatHbar writes tinybars as HBAR without rounding. */
 export function formatHbar(tinybars: string): string {
   const digits = tinybars.replace('-', '').padStart(9, '0')
   const hbar = `${digits.slice(0, -8)}.${digits.slice(-8)}`.replace(/\.?0+$/, '')
-  return tinybars.startsWith('-') ? `-${hbar}` : hbar
+  return copy.hbar(tinybars.startsWith('-') ? `-${hbar}` : hbar)
 }
 
 /** useTitle names the page in the browser tab and for screen readers. */
