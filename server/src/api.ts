@@ -432,7 +432,7 @@ app.get(
     const { id } = await jobOf(request, request.params.id)
     const { after, type } = request.query
     const findings = await sql`
-      select position, finding, (
+      select position, finding, suggestion, (
         select decision from decisions d
         where d.job_id = f.job_id and d.finding_id = f.id order by d.id desc limit 1
       ) as decision

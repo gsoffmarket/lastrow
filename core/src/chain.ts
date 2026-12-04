@@ -41,6 +41,9 @@ export interface ChainEvent {
   delta: Delta
   /** entries is null when the movement is exact but has no single supported accounting meaning. */
   entries: Entry[] | null
+  /** principal is delta without fees and rewards, or null when the fee is not known. */
+  principal: Delta | null
+  movedNft: boolean
   /** exchange marks one asset out and one in, which may be a trade, a wrap or a pool deposit. */
   exchange: boolean
 }
@@ -95,11 +98,16 @@ function decode(records: [ChainRecord, ...ChainRecord[]], account: string): Chai
   if (delta.size === 0 && !movedNft && !fee && reward === 0n) return null
 
   const { consensusTimestamp, transactionId, hash, name, result } = records[0]
-  const event = { consensusTimestamp, transactionId, hash, name, result, delta }
-  if (fee === null || movedNft) return { ...event, entries: null, exchange: false }
+  const principal: Delta | null = fee === null ? null : new Map(delta)
+  if (principal && fee !== null) addToDelta(principal, HBAR, fee - reward)
+  const event = {
+    ...{ consensusTimestamp, transactionId, hash, name, result },
+    ...{ delta, principal, movedNft },
+  }
+  if (fee === null || principal === null || movedNft) {
+    return { ...event, entries: null, exchange: false }
+  }
 
-  const principal: Delta = new Map(delta)
-  addToDelta(principal, HBAR, fee - reward)
   const sent = [...principal].filter(([, units]) => units < 0n)
   const received = [...principal].filter(([, units]) => units > 0n)
   if (sent.length > 1 || received.length > 1) return { ...event, entries: null, exchange: false }
@@ -147,20 +155,53 @@ const SWAP_EVENTS = [
   '0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822',
   '0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67',
 ]
-const POOL_EVENTS = [
+const POOL_JOIN_EVENTS = [
   '0x4c209b5fc8ad50758f13e2e1088ba56a560dff690a1c6fef26394f4c03821c4f',
-  '0xdccd412f0b1252819cb1fd330b93224ca42612892bb3f4f789976e6d81936496',
   '0x7a53080ba414158be7ec69b987b5fb7d07dee101fe85488f0853ae16239d0bde',
+]
+const POOL_LEAVE_EVENTS = [
+  '0xdccd412f0b1252819cb1fd330b93224ca42612892bb3f4f789976e6d81936496',
   '0x0c396cd989a39f4459b5fa1aed6a9a8dcdbc45908acfd67e028cd568da98982c',
 ]
 
+/** MEANINGS are what a transaction can amount to for an accountant. */
+export const MEANINGS = [
+  'trade',
+  'liquidity_added',
+  'liquidity_removed',
+  'nft_bought',
+  'nft_sold',
+  'nft_moved',
+  'wrapped',
+  'staked',
+  'unstaked',
+  'lent',
+  'withdrawn',
+  'claimed',
+  'unknown',
+] as const
+export type Meaning = (typeof MEANINGS)[number]
+
 /**
- * provesTrade reports whether a contract log shows a plain exchange of assets. Adding to or leaving a
- * pool can swap along the way, so any pool event means the transaction was more than a trade.
+ * explain returns what a transaction was when exact evidence settles it, and null otherwise. Adding to
+ * or leaving a pool can swap along the way, so pool events are read before swap events.
  */
-export function provesTrade(logTopics: string[]): boolean {
-  return (
-    logTopics.some((topic) => SWAP_EVENTS.includes(topic)) &&
-    !logTopics.some((topic) => POOL_EVENTS.includes(topic))
-  )
+export function explain(event: ChainEvent, logTopics: string[]): Meaning | null {
+  const has = (signatures: string[]) => logTopics.some((topic) => signatures.includes(topic))
+  const joined = has(POOL_JOIN_EVENTS)
+  const left = has(POOL_LEAVE_EVENTS)
+  if (joined !== left) return joined ? 'liquidity_added' : 'liquidity_removed'
+  if (joined) return null
+  if (event.exchange) return has(SWAP_EVENTS) ? 'trade' : null
+  if (!event.movedNft || !event.principal) return null
+
+  const paid = event.principal.get(HBAR) ?? 0n
+  const others = [...event.principal].filter(([asset]) => asset !== HBAR)
+  const isOneWay =
+    others.length > 0 && others.every(([, u]) => u > 0n === (others[0]?.[1] ?? 0n) > 0n)
+  if (!isOneWay) return null
+  if (paid === 0n) return 'nft_moved'
+  const arrived = (others[0]?.[1] ?? 0n) > 0n
+  if (arrived === paid > 0n) return null
+  return arrived ? 'nft_bought' : 'nft_sold'
 }

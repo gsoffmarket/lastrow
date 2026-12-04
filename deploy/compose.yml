@@ -19,6 +19,11 @@ services:
   worker:
     <<: *app
     command: node server/src/worker.ts
+  signer:
+    <<: *app
+    command: node server/src/signer.ts
+    # Only this process receives the agent's private key. Stop it to stop all spending.
+    env_file: [.env, .env.signer]
   web:
     <<: *app
     working_dir: /app/web

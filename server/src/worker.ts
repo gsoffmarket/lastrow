@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { createTransport } from 'nodemailer'
 import { config } from './config.ts'
+import { investigateNext } from './investigate.ts'
 import {
   buildLedger,
   detailFindings,
@@ -11,6 +12,7 @@ import {
 } from './ledger.ts'
 import { confirmPayments } from './payments.ts'
 import { connect, migrate, type Sql } from './postgres.ts'
+import { confirmSpends } from './spending.ts'
 
 const LEASE = '2 minutes'
 const ATTEMPTS_MAX = 5
@@ -70,6 +72,8 @@ async function runJob(sql: Sql, job: ClaimedJob): Promise<void> {
       position,
       id: finding.id,
       finding: tx.json({ ...finding }),
+      suggestion: ledger.meanings.get(finding.id) ?? null,
+      is_unexplained: ledger.meanings.get(finding.id) === null,
     }))
     for (let i = 0; i < rows.length; i += INSERT_ROWS_MAX) {
       await tx`insert into findings ${tx(rows.slice(i, i + INSERT_ROWS_MAX))}`
@@ -132,16 +136,18 @@ process.once('SIGTERM', () => {
   isStopping = true
 })
 
-// Payments are checked on their own clock, so a long comparison never delays a customer who has paid.
-async function watchPayments(): Promise<void> {
+/** repeat runs a task on its own clock, so a long comparison never delays payments or the reverse. */
+async function repeat(event: string, pauseMs: number, task: () => Promise<unknown>): Promise<void> {
   while (!isStopping) {
-    await confirmPayments(sql).catch((error) =>
-      console.error(JSON.stringify({ event: 'payment_check_error', error: String(error) })),
-    )
-    await new Promise((resolve) => setTimeout(resolve, PAYMENT_CHECK_MS))
+    await task().catch((error) => console.error(JSON.stringify({ event, error: String(error) })))
+    await new Promise((resolve) => setTimeout(resolve, pauseMs))
   }
 }
-const paymentWatch = watchPayments()
+const background = [
+  repeat('payment_check_error', PAYMENT_CHECK_MS, () => confirmPayments(sql)),
+  repeat('spend_check_error', PAYMENT_CHECK_MS, () => confirmSpends(sql)),
+  repeat('investigation_error', IDLE_MS, () => investigateNext(sql)),
+]
 
 while (!isStopping) {
   try {
@@ -154,5 +160,5 @@ while (!isStopping) {
     await new Promise((resolve) => setTimeout(resolve, IDLE_MS))
   }
 }
-await paymentWatch
+await Promise.all(background)
 await sql.end()
