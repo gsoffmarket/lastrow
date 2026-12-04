@@ -18,5 +18,6 @@ FROM base AS web
 RUN pnpm install --frozen-lockfile --filter "@lastrow/web..."
 COPY --chown=node tsconfig.base.json ./
 COPY --chown=node web web
-ENV NODE_ENV=production
+# Next.js fixes the address of the upload rewrite when it builds.
+ENV NODE_ENV=production API_URL=http://api:4000
 RUN cd web && node_modules/.bin/next build
