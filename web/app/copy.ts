@@ -10,7 +10,14 @@ export const copy = {
     lead: 'Compare your Hedera wallet history with your accounting export, recover missing records and download an evidence-linked file for review.',
     start: 'Repair a transaction file',
     verified: 'See a verified example',
-    nav: { product: 'Product', how: 'How it works', developers: 'Developers' },
+    nav: {
+      label: 'Main',
+      menu: 'Menu',
+      product: 'Product',
+      how: 'How it works',
+      developers: 'Developers',
+      evidence: 'Evidence',
+    },
     example:
       'A controlled example: the public history of a Hedera service account, compared with an export that had rows removed, repeated and changed on purpose.',
     exampleAlt: 'The review screen, with a balance check and a list of proposed repairs',

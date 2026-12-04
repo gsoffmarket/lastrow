@@ -1,8 +1,8 @@
 'use client'
 import { formatHbar, useApi } from '../client.ts'
 import { copy } from '../copy.ts'
+import { SiteHeader } from '../site-header.tsx'
 import { ErrorNote, Status } from '../status.tsx'
-import { Wordmark } from '../wordmark.tsx'
 
 const text = copy.agent
 const ROWS = Object.keys(text.rows) as (keyof typeof text.rows)[]
@@ -23,9 +23,7 @@ export default function AgentPage() {
   const { value: agent, error } = useApi<Agent>('/v1/agent')
   return (
     <div className="mx-auto max-w-[1200px] px-6">
-      <header className="flex h-16 items-center">
-        <Wordmark href="/" />
-      </header>
+      <SiteHeader />
       <main id="main" className="py-16">
         <h1 className="heading">{text.title}</h1>
         <p className="mt-4 max-w-[65ch] text-base leading-normal text-stone">{text.lead}</p>
