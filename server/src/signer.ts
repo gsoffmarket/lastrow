@@ -25,6 +25,7 @@ import { publishIdentity } from './identity.ts'
 import type { Network } from './mirror.ts'
 import { findTransaction } from './payments.ts'
 import { connect } from './postgres.ts'
+import { beat } from './status.ts'
 
 const IDLE_MS = 500
 
@@ -69,6 +70,8 @@ async function signPurchase(spend: Spend): Promise<void> {
   if (!isConsistent) throw new Refused('the offer does not match the request')
   if (!limits.ALLOWED_PAYEES.includes(spend.payee)) throw new Refused('the payee is not allowed')
   if (BigInt(tinybars) > limits.SPEND_TINYBARS_MAX) throw new Refused('over the limit per purchase')
+  const paused = await sql`select 1 from pauses where scope = 'purchases'`
+  if (paused.length > 0) throw new Refused('purchases are paused')
   const [today] = await sql`
     select coalesce(sum(tinybars), 0)::text as tinybars from spends
     where kind = 'inference' and status in ('signed', 'settled')
@@ -154,6 +157,7 @@ publishIdentity(
 ).catch((error) => console.error(JSON.stringify({ event: 'identity_error', error: String(error) })))
 
 while (!isStopping) {
+  await beat(sql, 'signer').catch(() => {})
   const work = async () =>
     (await signNext()) || (await publishNext(sql, ledger, key, limits.PAY_NETWORK))
   const isBusy = await work().catch((error) => {

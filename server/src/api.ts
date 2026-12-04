@@ -32,6 +32,7 @@ import { config } from './config.ts'
 import { readEconomy } from './economy.ts'
 import { buildLedger, type Job, sha256, storedReader } from './ledger.ts'
 import { fetchMirror, MirrorError, parseAccountId, parseToken, parseTokens } from './mirror.ts'
+import { refundablePayments, requestRefund, useCode } from './operator.ts'
 import {
   challengeFor,
   FacilitatorUnavailable,
@@ -41,6 +42,7 @@ import {
   submitPayment,
 } from './payments.ts'
 import { connect, migrate } from './postgres.ts'
+import { readStatus } from './status.ts'
 
 const SESSION_COOKIE = '__Host-session'
 const PERIOD_DAYS_MAX = 366
@@ -146,23 +148,117 @@ app.get('/health', async () => {
 })
 app.get('/v1/openapi.json', async () => app.swagger())
 
-const ECONOMY_TTL_MS = 60_000
-let economy: { at: number; value: ReturnType<typeof readEconomy> } | undefined
+const PUBLIC_TTL_MS = 60_000
+
+/** cached shares one answer for a minute, so public pages cannot flood the services they read. */
+function cached<T>(read: () => Promise<T>): () => Promise<T> {
+  let latest: { at: number; value: Promise<T> } | undefined
+  return () => {
+    if (!latest || performance.now() - latest.at > PUBLIC_TTL_MS) {
+      const value = read()
+      latest = { at: performance.now(), value }
+      // A failed read must not be remembered for the whole minute.
+      value.catch(() => {
+        latest = undefined
+      })
+    }
+    return latest.value
+  }
+}
+const economy = cached(() => readEconomy(sql))
+const status = cached(() => readStatus(sql))
 
 app.get(
   '/v1/agent',
   { schema: { description: 'The agent, its identity and its books' } },
   async () => {
-    if (!economy || performance.now() - economy.at > ECONOMY_TTL_MS) {
-      economy = { at: performance.now(), value: readEconomy(sql) }
-      // A failed read must not be remembered for the whole minute.
-      economy.value.catch(() => {
-        economy = undefined
-      })
-    }
-    const value = await economy.value
+    const value = await economy()
     if (!value) throw new ApiError(404, 'NOT_FOUND', 'This server has no paying agent.')
     return value
+  },
+)
+app.get('/v1/status', () => status())
+
+/** operatorOf admits a listed person whose authenticator code was accepted in the last few minutes. */
+async function operatorOf(request: FastifyRequest): Promise<string> {
+  const userId = await sessionUserOf(request)
+  const [operator] = await sql`
+    select u.email from sessions s join users u on u.id = s.user_id
+    where s.token_hash = ${tokenHash(request.cookies[SESSION_COOKIE] ?? '')} and u.id = ${userId}
+      and s.operator_until > now()`
+  if (!operator || !config.operator?.OPERATOR_EMAILS.includes(operator.email)) {
+    throw new ApiError(403, 'CODE_REQUIRED', 'Enter your authenticator code.')
+  }
+  return operator.email
+}
+const log = (email: string, action: string) =>
+  sql`insert into operator_log ${sql({ email, action })}`
+
+app.post(
+  '/v1/operator/session',
+  {
+    schema: { body: z.strictObject({ code: z.string().regex(/^\d{6}$/) }) },
+    config: { rateLimit: { max: 5, timeWindow: '5 minutes' } },
+  },
+  async (request, reply) => {
+    const userId = await sessionUserOf(request)
+    const [user] = await sql`select email from users where id = ${userId}`
+    const { operator } = config
+    const isAllowed =
+      operator?.OPERATOR_EMAILS.includes(user?.email) &&
+      (await useCode(sql, operator.OPERATOR_SECRET, request.body.code))
+    if (!isAllowed) throw new ApiError(403, 'FORBIDDEN', 'That code is not valid for your account.')
+    await sql`
+      update sessions set operator_until = now() + interval '15 minutes'
+      where token_hash = ${tokenHash(request.cookies[SESSION_COOKIE] ?? '')}`
+    await log(user?.email, 'signed in')
+    return reply.status(204).send()
+  },
+)
+
+app.get('/v1/operator', async (request) => {
+  await operatorOf(request)
+  const [payments, pauses, spends, history] = await Promise.all([
+    refundablePayments(sql),
+    sql`select scope from pauses`,
+    sql`
+      select id, kind, status, reason, payee, tinybars, created_at from spends
+      order by created_at desc limit 20`,
+    sql`select id, at, email, action from operator_log order by id desc limit 20`,
+  ])
+  return { payments, pauses: pauses.map(({ scope }) => scope), spends, history }
+})
+
+app.put(
+  '/v1/operator/pauses/:scope',
+  {
+    schema: {
+      params: z.strictObject({ scope: z.enum(['intake', 'purchases']) }),
+      body: z.strictObject({ isPaused: z.boolean() }),
+    },
+  },
+  async (request, reply) => {
+    const email = await operatorOf(request)
+    const { scope } = request.params
+    if (request.body.isPaused)
+      await sql`insert into pauses ${sql({ scope })} on conflict do nothing`
+    else await sql`delete from pauses where scope = ${scope}`
+    await log(email, `${request.body.isPaused ? 'paused' : 'resumed'} ${scope}`)
+    return reply.status(204).send()
+  },
+)
+
+app.post(
+  '/v1/operator/refunds',
+  { schema: { body: z.strictObject({ paymentId: z.uuid() }) } },
+  async (request, reply) => {
+    const email = await operatorOf(request)
+    const { paymentId } = request.body
+    if (!(await requestRefund(sql, paymentId))) {
+      throw new ApiError(409, 'CONFLICT', 'This payment cannot be refunded, or already was.')
+    }
+    await log(email, `refunded payment ${paymentId}`)
+    return reply.status(202).send()
   },
 )
 
@@ -453,6 +549,10 @@ app.post(
         where id = ${id} and status = 'draft' and mapping is not null`
       if (started.count === 0) throw notStartable()
       return reply.status(202).send()
+    }
+    const paused = await sql`select 1 from pauses where scope = 'intake'`
+    if (paused.length > 0) {
+      throw new ApiError(503, 'SERVICE_PAUSED', 'New paid jobs are paused. Try again later.')
     }
     const payment = await openPayment(sql, id)
     if (!payment) throw notStartable()

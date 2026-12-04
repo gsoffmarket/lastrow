@@ -2,6 +2,8 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
+    // Server tests share one database, and some pause the whole service for a moment.
+    fileParallelism: false,
     projects: [
       { test: { name: 'core', include: ['core/test/**/*.test.ts'] } },
       {

@@ -14,6 +14,7 @@ import {
 import { confirmPayments } from './payments.ts'
 import { connect, migrate, type Sql } from './postgres.ts'
 import { confirmSpends } from './spending.ts'
+import { beat } from './status.ts'
 
 const LEASE = '2 minutes'
 const ATTEMPTS_MAX = 5
@@ -21,6 +22,7 @@ const IDLE_MS = 1000
 const PAYMENT_CHECK_MS = 5000
 const INSERT_ROWS_MAX = 1000
 const RETENTION = '30 days'
+const HEARTBEAT_MS = 15_000
 const PURGE_MS = 3_600_000
 
 /** LeaseLost means another worker owns the job now, so this one must stop without writing. */
@@ -152,6 +154,7 @@ async function repeat(event: string, pauseMs: number, task: () => Promise<unknow
   }
 }
 const background = [
+  repeat('heartbeat_error', HEARTBEAT_MS, () => beat(sql, 'worker')),
   repeat('payment_check_error', PAYMENT_CHECK_MS, () => confirmPayments(sql)),
   repeat('spend_check_error', PAYMENT_CHECK_MS, () => confirmSpends(sql)),
   repeat('purge_error', PURGE_MS, purge),

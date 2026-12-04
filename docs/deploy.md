@@ -14,12 +14,9 @@ To update, run `git pull` and then `docker compose up -d --build`. Migrations ru
 
 ## Spending and refunds
 
-`docker compose stop signer` stops all spending. These commands find payments that may need a refund, and refund one:
+Open `/app/operator` to refund a payment, or to pause new jobs and purchases. Add `OPERATOR_SECRET` to an authenticator app by hand, as a time-based key.
 
-```bash
-docker compose exec worker node server/src/operator.ts payments
-docker compose exec worker node server/src/operator.ts refund <payment>
-```
+`docker compose stop signer` stops all spending, whatever the site says.
 
 ## Backups
 
