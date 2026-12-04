@@ -1,0 +1,135 @@
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-canvas: #101010;
+  --color-raised: #1d1a18;
+  --color-line: #3d3a39;
+  --color-muted: #8a8380;
+  --color-stone: #b8b3b0;
+  --color-bone: #eeeeee;
+  --color-chalk: #fafafa;
+  --color-exception: #ee6018;
+  --color-confirmed: #a0ca92;
+  --color-blocked: #f2786d;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --radius-*: initial;
+  --radius-sm: 3px;
+  --radius-lg: 10px;
+  --radius-2xl: 20px;
+
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-color: var(--color-line) var(--color-canvas);
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-bone);
+    font-size: 14px;
+    line-height: 1.43;
+  }
+  ::selection {
+    background: var(--color-bone);
+    color: var(--color-canvas);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-bone);
+    outline-offset: 2px;
+  }
+  button {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      /* biome-ignore lint/complexity/noImportantStyles: a reader's motion setting outranks every component */
+      transition: none !important;
+    }
+  }
+}
+
+@layer components {
+  .label {
+    font: 400 12px / 1.2 var(--font-mono);
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+    color: var(--color-stone);
+  }
+  .heading {
+    font-size: 36px;
+    line-height: 1.1;
+    letter-spacing: -1.12px;
+    text-wrap: balance;
+  }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      color 150ms;
+  }
+  .button:disabled {
+    cursor: not-allowed;
+    color: var(--color-muted);
+  }
+  .button:hover:not(:disabled) {
+    border-color: var(--color-chalk);
+  }
+  .button-primary {
+    border-color: var(--color-chalk);
+    background: var(--color-chalk);
+    color: var(--color-canvas);
+  }
+  .button-primary:disabled {
+    border-color: var(--color-line);
+    background: var(--color-raised);
+  }
+  .button-primary:hover:not(:disabled) {
+    background: var(--color-stone);
+  }
+  .field {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--color-muted);
+    border-radius: var(--radius-sm);
+    background: var(--color-canvas);
+    color: var(--color-bone);
+  }
+  .field::placeholder {
+    color: var(--color-muted);
+  }
+  .panel {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+  }
+  th {
+    font: 400 12px / 1.2 var(--font-mono);
+    letter-spacing: -0.02em;
+    text-align: left;
+    text-transform: uppercase;
+    color: var(--color-stone);
+  }
+  th,
+  td {
+    padding: 12px 16px;
+    vertical-align: top;
+  }
+  tbody tr {
+    border-top: 1px solid var(--color-line);
+  }
+}

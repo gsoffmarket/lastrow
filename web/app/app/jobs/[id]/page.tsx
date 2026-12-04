@@ -1,0 +1,81 @@
+'use client'
+import { useParams, useRouter } from 'next/navigation'
+import { formatPeriod, type Job, send, useAction, useApi } from '../../../client.ts'
+import { copy } from '../../../copy.ts'
+import { ErrorNote, Status } from '../../../status.tsx'
+import { MappingForm } from './mapping.tsx'
+import { Review } from './review.tsx'
+
+const POLL_MS = 1500
+const isWorking = (job: Job) => job.status === 'queued' || job.status === 'running'
+
+export default function JobPage() {
+  const { id } = useParams<{ id: string }>()
+  const router = useRouter()
+  const {
+    value: job,
+    error,
+    load,
+  } = useApi<Job>(`/v1/jobs/${id}`, (j) => (isWorking(j) ? POLL_MS : null))
+  const removal = useAction()
+  const remove = () => {
+    if (!confirm(copy.remove.confirm)) return
+    removal.run(async () => {
+      await send(`/v1/jobs/${id}`, { method: 'DELETE' })
+      router.replace('/app')
+    })
+  }
+  if (!job) return <ErrorNote message={error} />
+  return (
+    <>
+      <p className="text-stone tabular-nums">
+        {job.file_name} · {job.account_id} · {copy.upload.networks[job.network]} ·{' '}
+        {formatPeriod(job)}
+      </p>
+      <ErrorNote message={error} />
+      <div className="mt-4">
+        {job.status === 'draft' && <MappingForm jobId={id} onStart={load} />}
+        {isWorking(job) && <Progress job={job} />}
+        {job.status === 'failed' && (
+          <>
+            <h1 className="heading">{copy.progress.failed}</h1>
+            <div className="mt-6">
+              <Status kind="blocked">{job.error}</Status>
+            </div>
+          </>
+        )}
+        {job.status === 'ready' && <Review job={job} onReport={load} />}
+      </div>
+      <div className="mt-24 border-line border-t pt-6">
+        <button
+          type="button"
+          className="py-2 text-stone underline underline-offset-4 hover:text-blocked"
+          onClick={remove}
+          disabled={removal.isBusy}
+        >
+          {copy.remove.action}
+        </button>
+        <ErrorNote message={removal.error} />
+      </div>
+    </>
+  )
+}
+
+function Progress({ job }: { job: Job }) {
+  return (
+    <>
+      <h1 className="heading">{copy.progress.title}</h1>
+      <p className="mt-4 text-stone">{copy.progress.note}</p>
+      <ol className="mt-8 space-y-3" aria-live="polite">
+        {job.events.map((event) => (
+          <li key={event.id} className="flex gap-4">
+            <time className="text-stone tabular-nums" dateTime={event.at}>
+              {event.at.slice(11, 19)}
+            </time>
+            {event.message}
+          </li>
+        ))}
+      </ol>
+    </>
+  )
+}
