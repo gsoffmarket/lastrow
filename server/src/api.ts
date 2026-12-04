@@ -43,6 +43,7 @@ import {
 } from './payments.ts'
 import { connect, migrate } from './postgres.ts'
 import { readStatus } from './status.ts'
+import { answerChallenge, createChallenge } from './wallet.ts'
 
 const SESSION_COOKIE = '__Host-session'
 const PERIOD_DAYS_MAX = 366
@@ -192,16 +193,16 @@ app.get('/v1/status', () => status())
 async function operatorOf(request: FastifyRequest): Promise<string> {
   const userId = await sessionUserOf(request)
   const [operator] = await sql`
-    select u.email from sessions s join users u on u.id = s.user_id
+    select u.address from sessions s join users u on u.id = s.user_id
     where s.token_hash = ${tokenHash(request.cookies[SESSION_COOKIE] ?? '')} and u.id = ${userId}
       and s.operator_until > now()`
-  if (!operator || !config.operator?.OPERATOR_EMAILS.includes(operator.email)) {
+  if (!operator || !config.operator?.OPERATOR_ADDRESSES.includes(operator.address)) {
     throw new ApiError(403, 'CODE_REQUIRED', 'Enter your authenticator code.')
   }
-  return operator.email
+  return operator.address
 }
-const log = (email: string, action: string) =>
-  sql`insert into operator_log ${sql({ email, action })}`
+const log = (address: string, action: string) =>
+  sql`insert into operator_log ${sql({ address, action })}`
 
 app.post(
   '/v1/operator/session',
@@ -211,16 +212,16 @@ app.post(
   },
   async (request, reply) => {
     const userId = await sessionUserOf(request)
-    const [user] = await sql`select email from users where id = ${userId}`
+    const [user] = await sql`select address from users where id = ${userId}`
     const { operator } = config
     const isAllowed =
-      operator?.OPERATOR_EMAILS.includes(user?.email) &&
+      operator?.OPERATOR_ADDRESSES.includes(user?.address) &&
       (await useCode(sql, operator.OPERATOR_SECRET, request.body.code))
     if (!isAllowed) throw new ApiError(403, 'FORBIDDEN', 'That code is not valid for your account.')
     await sql`
       update sessions set operator_until = now() + interval '15 minutes'
       where token_hash = ${tokenHash(request.cookies[SESSION_COOKIE] ?? '')}`
-    await log(user?.email, 'signed in')
+    await log(user?.address, 'signed in')
     return reply.status(204).send()
   },
 )
@@ -233,7 +234,7 @@ app.get('/v1/operator', async (request) => {
     sql`
       select id, kind, status, reason, payee, tinybars, created_at from spends
       order by created_at desc limit 20`,
-    sql`select id, at, email, action from operator_log order by id desc limit 20`,
+    sql`select id, at, address, action from operator_log order by id desc limit 20`,
   ])
   return { payments, pauses: pauses.map(({ scope }) => scope), spends, history }
 })
@@ -247,12 +248,12 @@ app.put(
     },
   },
   async (request, reply) => {
-    const email = await operatorOf(request)
+    const address = await operatorOf(request)
     const { scope } = request.params
     if (request.body.isPaused)
       await sql`insert into pauses ${sql({ scope })} on conflict do nothing`
     else await sql`delete from pauses where scope = ${scope}`
-    await log(email, `${request.body.isPaused ? 'paused' : 'resumed'} ${scope}`)
+    await log(address, `${request.body.isPaused ? 'paused' : 'resumed'} ${scope}`)
     return reply.status(204).send()
   },
 )
@@ -261,46 +262,50 @@ app.post(
   '/v1/operator/refunds',
   { schema: { body: z.strictObject({ paymentId: z.uuid() }) } },
   async (request, reply) => {
-    const email = await operatorOf(request)
+    const address = await operatorOf(request)
     const { paymentId } = request.body
     if (!(await requestRefund(sql, paymentId))) {
       throw new ApiError(409, 'CONFLICT', 'This payment cannot be refunded, or already was.')
     }
-    await log(email, `refunded payment ${paymentId}`)
+    await log(address, `refunded payment ${paymentId}`)
     return reply.status(202).send()
   },
 )
 
 app.post(
-  '/v1/sign-in-links',
+  '/v1/sign-in-challenges',
   {
-    schema: { body: z.strictObject({ email: z.email().max(254).toLowerCase() }) },
-    config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },
+    schema: { body: z.strictObject({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/) }) },
+    config: { rateLimit: { max: 20, timeWindow: '10 minutes' } },
   },
   async (request, reply) => {
-    await sql`insert into sign_in_links ${sql({ email: request.body.email })}`
-    return reply.status(202).send()
+    const challenge = await createChallenge(sql, request.body.address.toLowerCase(), config.APP_URL)
+    return reply.status(201).send(challenge)
   },
 )
 
 app.post(
   '/v1/session',
   {
-    schema: { body: z.strictObject({ token: z.string().max(100) }) },
+    schema: {
+      body: z.strictObject({
+        challengeId: z.uuid(),
+        signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
+      }),
+    },
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
   },
   async (request, reply) => {
+    const { challengeId, signature } = request.body
+    const address = await answerChallenge(sql, challengeId, signature)
+    if (!address) {
+      throw new ApiError(401, 'SIGNATURE_REJECTED', 'That signature did not work. Try again.')
+    }
     const session = randomBytes(32).toString('base64url')
     await sql.begin(async (tx) => {
-      const [link] = await tx`
-        update sign_in_links set used_at = now()
-        where token_hash = ${tokenHash(request.body.token)} and used_at is null
-          and sent_at > now() - interval '15 minutes'
-        returning email`
-      if (!link) throw new ApiError(401, 'LINK_EXPIRED', 'This link expired. Request another.')
       const [user] = await tx`
-        insert into users ${tx({ email: link.email })}
-        on conflict (email) do update set email = excluded.email returning id`
+        insert into users ${tx({ address })}
+        on conflict (address) do update set address = excluded.address returning id`
       await tx`insert into sessions ${tx({ token_hash: tokenHash(session), user_id: user?.id })}`
     })
     return reply
@@ -324,7 +329,7 @@ app.delete('/v1/session', async (request, reply) => {
 
 app.get('/v1/account', async (request, reply) => {
   const userId = await sessionUserOf(request)
-  const [user] = await sql`select email, created_at from users where id = ${userId}`
+  const [user] = await sql`select address, created_at from users where id = ${userId}`
   const jobs = await sql`
     select id, network, accounts, starts_at, ends_at, file_name, file_sha256, mapping, status,
       result, created_at from jobs where user_id = ${userId} order by id`
@@ -335,10 +340,7 @@ app.get('/v1/account', async (request, reply) => {
 
 app.delete('/v1/account', async (request, reply) => {
   const userId = await sessionUserOf(request)
-  await sql.begin(async (tx) => {
-    const [user] = await tx`delete from users where id = ${userId} returning email`
-    await tx`delete from sign_in_links where email = ${user?.email}`
-  })
+  await sql`delete from users where id = ${userId}`
   return reply.clearCookie(SESSION_COOKIE, { path: '/', secure: true }).status(204).send()
 })
 

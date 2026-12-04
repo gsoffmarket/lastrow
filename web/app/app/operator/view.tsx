@@ -19,7 +19,7 @@ interface Operations {
     payee: string
     tinybars: string
   }[]
-  history: { id: string; at: string; email: string; action: string }[]
+  history: { id: string; at: string; address: string; action: string }[]
 }
 
 export default function OperatorPage() {
@@ -124,7 +124,7 @@ export default function OperatorPage() {
         <ul className="mt-4 space-y-2 text-stone tabular-nums">
           {value.history.map((entry) => (
             <li key={entry.id}>
-              {copy.utc(entry.at.slice(0, 16).replace('T', ' '))} · {entry.email} · {entry.action}
+              {copy.utc(entry.at.slice(0, 16).replace('T', ' '))} · {entry.address} · {entry.action}
             </li>
           ))}
         </ul>

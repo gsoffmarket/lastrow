@@ -47,7 +47,7 @@ export const copy = {
     questions: [
       [
         'Do you need access to my wallet?',
-        'No. LastRow reads public history only. It never asks for a seed phrase or a private key.',
+        'Only to sign in. You sign a free message, which cannot move your money. LastRow never asks for a seed phrase or a private key.',
       ],
       [
         'What happens to records you cannot explain?',
@@ -200,10 +200,10 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   privacy: {
     title: 'Privacy and retention',
     paragraphs: [
-      'LastRow stores your email address, the file you upload, the account you name and the reports it makes. They are used only to repair your file.',
+      'LastRow stores your wallet address, the file you upload, the account you name and the reports it makes. They are used only to repair your file.',
       'Jobs, files and reports are deleted 30 days after upload. You can delete a job sooner from its page.',
-      'When a public transaction cannot be explained by exact rules, its amounts, currency names and contract are sent to an AI service. Your file and your email address are not.',
-      'Payments are public on the Hedera ledger. LastRow also publishes the amount and transaction of each payment in its public journal, without your name or email. Neither can be deleted.',
+      'When a public transaction cannot be explained by exact rules, its amounts, currency names and contract are sent to an AI service. Your file and your wallet address are not.',
+      'Payments are public on the Hedera ledger. LastRow also publishes the amount and transaction of each payment in its public journal, without your wallet address. Neither can be deleted.',
       'Payment records are kept after a job is deleted.',
     ],
   },
@@ -220,12 +220,14 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   signIn: {
     link: 'Sign in',
     title: 'Sign in to your repair workspace',
-    email: 'Email address',
-    send: 'Send sign-in link',
-    sentTitle: 'Check your email',
-    sent: 'If the address is correct, a sign-in link will arrive within a minute. It works once.',
-    confirm: 'Finish signing in',
-    again: 'Request another link',
+    lead: 'Your wallet signs a short message to show that the address is yours. It is free and cannot move your money.',
+    with: (wallet: string) => `Continue with ${wallet}`,
+    waiting: 'Continue in your wallet.',
+    noWallet:
+      'No wallet was found. Install one, or open this page in the browser of your wallet app.',
+    getWallet: 'Get MetaMask',
+    declined: 'You declined the request in your wallet. Nothing was signed.',
+    walletError: 'Your wallet did not answer. Unlock it and try again.',
     out: 'Sign out',
   },
   jobs: {
@@ -341,7 +343,7 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     export: 'Download your data',
     remove: 'Delete your account',
     removeNote:
-      'This deletes your email address, jobs, files and reports. Payment records are kept, and public ledger entries cannot be erased.',
+      'This deletes your wallet address, jobs, files and reports. Payment records are kept, and public ledger entries cannot be erased.',
     removeConfirm: 'Delete your account and every file in it? This cannot be undone.',
   },
   keys: {

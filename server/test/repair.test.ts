@@ -3,6 +3,7 @@ import { koinlyCsv, type Line } from '@lastrow/core/report'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { buildLedger, type Job } from '../src/ledger.ts'
 import { fetchMirror } from '../src/mirror.ts'
+import { createWallet } from './wallet.ts'
 
 // A service account on mainnet over a closed period. Settled history never changes, so counts are fixed.
 const ACCOUNT = '0.0.10571514'
@@ -10,7 +11,6 @@ const FROM = '2026-10-01T00:00:00Z'
 const TO = '2026-12-01T00:00:00Z'
 
 const API = 'http://localhost:4100'
-const MAIL = process.env.MAIL_API_URL ?? 'http://localhost:54380'
 const env = { ...process.env, PORT: '4100' }
 const HBAR_ASSET = { label: 'HBAR', id: 'HBAR', decimals: 8 }
 const MAPPING = {
@@ -56,21 +56,18 @@ afterAll(() => {
 })
 
 async function signIn(): Promise<(path: string, init?: RequestInit) => Promise<Response>> {
-  const email = `${crypto.randomUUID()}@lastrow.test`
+  const wallet = createWallet()
   const json = { 'content-type': 'application/json' }
   const post = (path: string, body: object) =>
     fetch(API + path, { method: 'POST', headers: json, body: JSON.stringify(body) })
-  await post('/v1/sign-in-links', { email })
-  const token = await poll(async () => {
-    const search = fetch(`${MAIL}/api/v1/search?query=to:${email}`)
-    const { messages } = await read<{ messages: { ID: string }[] }>(search)
-    const message = fetch(`${MAIL}/api/v1/message/${messages[0]?.ID}`)
-    const { Text } = await read<{ Text: string }>(message)
-    return /#(\S+)/.exec(Text)?.[1]
-  })
-  const session = await post('/v1/session', { token })
+  const { address } = wallet
+  const challenge = await read<{ id: string; message: string }>(
+    post('/v1/sign-in-challenges', { address }),
+  )
+  const answer = { challengeId: challenge.id, signature: wallet.sign(challenge.message) }
+  const session = await post('/v1/session', answer)
   expect(session.status).toBe(204)
-  expect((await post('/v1/session', { token })).status).toBe(401)
+  expect((await post('/v1/session', answer)).status).toBe(401)
   const cookie = session.headers.get('set-cookie')?.split(';')[0] ?? ''
   return (path, init = {}) => {
     const headers = { cookie, ...(typeof init.body === 'string' && json), ...init.headers }
