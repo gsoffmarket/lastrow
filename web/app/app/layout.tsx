@@ -21,6 +21,9 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
             <Link href="/app/jobs/new" className="button">
               {copy.jobs.create}
             </Link>
+            <Link href="/app/keys" className="px-2 py-3 text-stone hover:text-bone max-sm:hidden">
+              {copy.keys.title}
+            </Link>
             <button
               type="button"
               className="px-2 py-3 text-stone hover:text-bone"

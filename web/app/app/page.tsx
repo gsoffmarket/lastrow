@@ -7,6 +7,7 @@ import { ErrorNote, Status } from '../status.tsx'
 
 const KINDS = {
   draft: 'exception',
+  awaiting_payment: 'exception',
   queued: 'neutral',
   running: 'neutral',
   ready: 'confirmed',
