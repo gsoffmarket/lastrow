@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { createTransport } from 'nodemailer'
 import { config } from './config.ts'
 import { investigateNext } from './investigate.ts'
@@ -19,6 +20,8 @@ const ATTEMPTS_MAX = 5
 const IDLE_MS = 1000
 const PAYMENT_CHECK_MS = 5000
 const INSERT_ROWS_MAX = 1000
+const RETENTION = '30 days'
+const PURGE_MS = 3_600_000
 
 /** LeaseLost means another worker owns the job now, so this one must stop without writing. */
 class LeaseLost extends Error {}
@@ -131,33 +134,40 @@ async function sendSignInLink(sql: Sql): Promise<boolean> {
 
 const sql = connect(config.DATABASE_URL)
 await migrate(sql)
-let isStopping = false
-process.once('SIGTERM', () => {
-  isStopping = true
-})
+const stopping = new AbortController()
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => stopping.abort())
+const pause = (ms: number) => sleep(ms, undefined, { signal: stopping.signal }).catch(() => {})
+
+/** purge deletes customer files and reports with their jobs. Payments stay, as financial records. */
+async function purge(): Promise<void> {
+  await sql`delete from jobs where created_at < now() - ${RETENTION}::interval`
+  await sql`delete from sessions where created_at < now() - ${RETENTION}::interval`
+  await sql`delete from sign_in_links where requested_at < now() - interval '1 day'`
+}
 
 /** repeat runs a task on its own clock, so a long comparison never delays payments or the reverse. */
 async function repeat(event: string, pauseMs: number, task: () => Promise<unknown>): Promise<void> {
-  while (!isStopping) {
+  while (!stopping.signal.aborted) {
     await task().catch((error) => console.error(JSON.stringify({ event, error: String(error) })))
-    await new Promise((resolve) => setTimeout(resolve, pauseMs))
+    await pause(pauseMs)
   }
 }
 const background = [
   repeat('payment_check_error', PAYMENT_CHECK_MS, () => confirmPayments(sql)),
   repeat('spend_check_error', PAYMENT_CHECK_MS, () => confirmSpends(sql)),
+  repeat('purge_error', PURGE_MS, purge),
   repeat('investigation_error', IDLE_MS, () => investigateNext(sql)),
 ]
 
-while (!isStopping) {
+while (!stopping.signal.aborted) {
   try {
     const hasSent = await sendSignInLink(sql)
     const job = await claimJob(sql)
     if (job) await runJob(sql, job).catch((error) => failJob(sql, job, error))
-    else if (!hasSent) await new Promise((resolve) => setTimeout(resolve, IDLE_MS))
+    else if (!hasSent) await pause(IDLE_MS)
   } catch (error) {
     console.error(JSON.stringify({ event: 'worker_error', error: String(error) }))
-    await new Promise((resolve) => setTimeout(resolve, IDLE_MS))
+    await pause(IDLE_MS)
   }
 }
 await Promise.all(background)

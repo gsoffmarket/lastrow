@@ -4,7 +4,10 @@ const apiUrl = process.env.API_URL ?? 'http://localhost:4000'
 
 const config: NextConfig = {
   // One origin for pages and API keeps the session cookie first-party and needs no CORS.
-  rewrites: async () => [{ source: '/v1/:path*', destination: `${apiUrl}/v1/:path*` }],
+  rewrites: async () => [
+    { source: '/v1/:path*', destination: `${apiUrl}/v1/:path*` },
+    { source: '/.well-known/lastrow-agent.json', destination: `${apiUrl}/v1/agent` },
+  ],
   headers: async () => [
     {
       source: '/:path*',

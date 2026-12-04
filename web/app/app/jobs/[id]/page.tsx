@@ -1,6 +1,14 @@
 'use client'
 import { useParams, useRouter } from 'next/navigation'
-import { formatPeriod, type Job, type Payment, send, useAction, useApi } from '../../../client.ts'
+import {
+  formatHbar,
+  formatPeriod,
+  type Job,
+  type Payment,
+  send,
+  useAction,
+  useApi,
+} from '../../../client.ts'
 import { copy } from '../../../copy.ts'
 import { ErrorNote, Status } from '../../../status.tsx'
 import { MappingForm } from './mapping.tsx'
@@ -84,8 +92,6 @@ function Progress({ job }: { job: Job }) {
 
 function PaymentStep({ payment }: { payment: Payment }) {
   const text = copy.payment
-  const whole = payment.tinybars.padStart(9, '0')
-  const hbar = `${whole.slice(0, -8)}.${whole.slice(-8)}`.replace(/\.?0+$/, '')
   return (
     <>
       <h1 className="heading">{text.title}</h1>
@@ -94,7 +100,7 @@ function PaymentStep({ payment }: { payment: Payment }) {
         <p>{text.steps}</p>
         <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-8 gap-y-4 tabular-nums">
           <dt className="text-stone">{text.amount}</dt>
-          <dd className="select-all text-xl">{hbar} HBAR</dd>
+          <dd className="select-all text-xl">{formatHbar(payment.tinybars)} HBAR</dd>
           <dt className="text-stone">{text.to}</dt>
           <dd className="select-all text-xl">{payment.pay_to}</dd>
           <dt className="text-stone">{text.memo}</dt>
