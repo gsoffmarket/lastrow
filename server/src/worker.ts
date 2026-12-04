@@ -14,6 +14,7 @@ import { connect, migrate, type Sql } from './postgres.ts'
 const LEASE = '2 minutes'
 const ATTEMPTS_MAX = 5
 const IDLE_MS = 1000
+const INSERT_ROWS_MAX = 1000
 
 /** LeaseLost means another worker owns the job now, so this one must stop without writing. */
 class LeaseLost extends Error {}
@@ -44,7 +45,10 @@ async function runJob(sql: Sql, job: ClaimedJob): Promise<void> {
 
   await say('Checking your transaction history')
   const ledger = await buildLedger(job, recordingReader(sql, job, renewLease))
-  const findings = detailFindings(job, ledger)
+  // Whatever needs a person comes first.
+  const findings = detailFindings(job, ledger).sort(
+    (a, b) => Number(a.automatic) - Number(b.automatic),
+  )
   const result = {
     matchedRows: ledger.reconciliation.matchedRows.length,
     outOfScopeRows: ledger.reconciliation.outOfScopeRows.length,
@@ -59,13 +63,14 @@ async function runJob(sql: Sql, job: ClaimedJob): Promise<void> {
       update jobs set status = 'ready', result = ${tx.json(result)}, lease_until = null
       where ${owned}`
     if (finished.count === 0) throw new LeaseLost()
-    for (const [position, finding] of findings.entries()) {
-      await tx`insert into findings ${tx({
-        job_id: job.id,
-        position,
-        id: finding.id,
-        finding: tx.json({ ...finding }),
-      })}`
+    const rows = findings.map((finding, position) => ({
+      job_id: job.id,
+      position,
+      id: finding.id,
+      finding: tx.json({ ...finding }),
+    }))
+    for (let i = 0; i < rows.length; i += INSERT_ROWS_MAX) {
+      await tx`insert into findings ${tx(rows.slice(i, i + INSERT_ROWS_MAX))}`
     }
   })
   await say(
