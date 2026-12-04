@@ -157,6 +157,11 @@ export function Review({ job, onReport }: { job: Job; onReport: () => void }) {
         >
           {text.create}
         </button>
+        {job.reports.length > 0 && (
+          <a href="#downloads" className="button">
+            {text.downloads(job.reports.length)}
+          </a>
+        )}
         <ErrorNote message={error} />
       </div>
     </div>
@@ -333,7 +338,7 @@ function fileLabel(name: string): string {
 function Reports({ job }: { job: Job }) {
   if (job.reports.length === 0) return null
   return (
-    <div className="panel p-6">
+    <div id="downloads" className="panel p-6">
       <h2 className="text-xl">{copy.report.title}</h2>
       <p className="mt-2 max-w-[75ch] text-stone">{copy.report.note}</p>
       {job.reports.map((report) => (

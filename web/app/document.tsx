@@ -1,28 +1,29 @@
-import { SiteHeader } from './site-header.tsx'
-
 interface DocumentProps {
   title: string
-  paragraphs: string[]
+  lead: string
   links?: Record<string, string>
+  sections: string[][]
 }
 
-export function Document({ title, paragraphs, links = {} }: DocumentProps) {
+/** Document is a page of short titled texts. */
+export function Document({ title, lead, links = {}, sections }: DocumentProps) {
   return (
-    <div className="mx-auto max-w-[1200px] px-6">
-      <SiteHeader />
-      <main id="main" className="max-w-[65ch] space-y-4 py-16 text-base leading-normal text-stone">
-        <h1 className="heading mb-8 text-bone">{title}</h1>
-        {paragraphs.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
+    <div className="max-w-[65ch] text-base text-stone leading-normal">
+      <h1 className="heading text-bone">{title}</h1>
+      <p className="mt-4">{lead}</p>
+      <div className="mt-8 flex flex-wrap gap-3 text-bone text-sm empty:hidden">
+        {Object.entries(links).map(([href, name]) => (
+          <a key={href} className="button" href={href}>
+            {name}
+          </a>
         ))}
-        <div className="flex flex-wrap gap-3 pt-4 text-bone">
-          {Object.entries(links).map(([href, name]) => (
-            <a key={href} className="button" href={href}>
-              {name}
-            </a>
-          ))}
-        </div>
-      </main>
+      </div>
+      {sections.map(([heading, paragraph]) => (
+        <section key={heading} className="mt-10">
+          <h2 className="text-bone text-xl">{heading}</h2>
+          <p className="mt-2">{paragraph}</p>
+        </section>
+      ))}
     </div>
   )
 }

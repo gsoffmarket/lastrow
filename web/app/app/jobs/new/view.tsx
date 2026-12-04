@@ -1,9 +1,10 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import type { FormEvent } from 'react'
-import { send, useAction } from '../../../client.ts'
+import { type FormEvent, useEffect } from 'react'
+import { goToSignIn, send, useAction, useSession } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
 import { Field } from '../../../field.tsx'
+import { Price } from '../../../price.tsx'
 import { ErrorNote } from '../../../status.tsx'
 
 const text = copy.upload
@@ -18,6 +19,11 @@ const FIELD_OF: Record<string, string> = {
 export default function NewJob() {
   const router = useRouter()
   const { isBusy, error, code, run } = useAction()
+  const { value: session } = useSession()
+  // Without this, a visitor would fill in the form and lose it to the sign-in page.
+  useEffect(() => {
+    if (session?.address === null) goToSignIn()
+  }, [session])
   const errorOf = (field: string) => (FIELD_OF[code ?? ''] === field ? error : undefined)
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -45,6 +51,10 @@ export default function NewJob() {
     <form onSubmit={submit} className="max-w-xl space-y-6">
       <div>
         <h1 className="heading">{text.title}</h1>
+        <div className="mt-4 space-y-2 text-base text-stone">
+          <p>{text.lead}</p>
+          <Price />
+        </div>
         <a
           className="mt-4 inline-block text-stone underline underline-offset-4"
           href="/template.csv"
@@ -88,10 +98,9 @@ export default function NewJob() {
         </select>
       </label>
       <div className="grid gap-6 sm:grid-cols-2">
-        <label className="grid gap-2">
-          <span>{text.from}</span>
-          <input className="field" type="date" name="from" required />
-        </label>
+        <Field label={text.from}>
+          {(control) => <input {...control} className="field" type="date" name="from" required />}
+        </Field>
         <Field label={text.to} error={errorOf('to')}>
           {(control) => <input {...control} className="field" type="date" name="to" required />}
         </Field>

@@ -1,7 +1,9 @@
 'use client'
+import Link from 'next/link'
 import { useState } from 'react'
-import { send, useAction, useApi } from '../../client.ts'
+import { send, useAction, useApi, useSession } from '../../client.ts'
 import { copy } from '../../copy.ts'
+import { CopyButton } from '../../copy-button.tsx'
 import { ErrorNote } from '../../status.tsx'
 
 const text = copy.keys
@@ -14,6 +16,7 @@ interface Key {
 
 export default function Settings() {
   const { value: keys, error: loadError, load } = useApi<Key[]>('/v1/keys')
+  const { value: session } = useSession()
   const [secret, setSecret] = useState<string>()
   const { isBusy, error, run } = useAction()
   const create = () =>
@@ -42,12 +45,19 @@ export default function Settings() {
   return (
     <>
       <h1 className="heading">{copy.settings.title}</h1>
-      <h2 className="mt-10 text-xl">{text.title}</h2>
+      <h2 className="mt-10 text-xl">{copy.settings.wallet}</h2>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-line border-y py-4">
+        <code className="min-h-5 break-all font-mono">{session?.address}</code>
+        <button type="button" className="button" onClick={signOut} disabled={isBusy}>
+          {copy.signIn.out}
+        </button>
+      </div>
+      <h2 className="mt-16 text-xl">{text.title}</h2>
       <p className="mt-4 text-base text-stone">
         {text.lead}{' '}
-        <a className="text-bone underline underline-offset-4" href="/v1/openapi.json">
-          {text.reference}
-        </a>
+        <Link className="text-bone underline underline-offset-4" href="/developers">
+          {text.guide}
+        </Link>
       </p>
       <button
         type="button"
@@ -60,7 +70,8 @@ export default function Settings() {
       {secret && (
         <div className="panel mt-6 p-6" role="status">
           <p>{text.once}</p>
-          <code className="mt-2 block select-all break-all font-mono">{secret}</code>
+          <code className="my-4 block select-all break-all font-mono">{secret}</code>
+          <CopyButton value={secret} label={text.title} />
         </div>
       )}
       <ErrorNote message={error} />
@@ -92,9 +103,6 @@ export default function Settings() {
           <a className="button" href="/v1/account" download>
             {copy.settings.export}
           </a>
-          <button type="button" className="button" onClick={signOut} disabled={isBusy}>
-            {copy.signIn.out}
-          </button>
           <button type="button" className="button text-blocked" onClick={remove} disabled={isBusy}>
             {copy.settings.remove}
           </button>
