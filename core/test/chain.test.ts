@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { HBAR } from '../src/amount.ts'
-import { decode, normalizeReference } from '../src/chain.ts'
+import { decodeAll, normalizeReference, provesTrade } from '../src/chain.ts'
 import { ACCOUNT, event, record, START } from './history.ts'
 
 test('separates the fee from the amount sent without counting it twice', () => {
@@ -48,8 +48,41 @@ test('does not guess the fee when an Ethereum sender and relayer may share it', 
   expect(decoded.delta.get(HBAR)).toBe(-150n)
 })
 
+test('reads a contract call and its child transfer as one exchange', () => {
+  const call = record(START, -1000n, { name: 'CONTRACTCALL' })
+  const child = record(START, 0n, {
+    consensusTimestamp: `${START}.000000002`,
+    chargedFee: 0n,
+    transfers: [{ account: ACCOUNT, asset: '0.0.55', units: 7n }],
+  })
+  const events = decodeAll([call, child], ACCOUNT)
+  expect(events).toHaveLength(1)
+  expect(events[0]).toMatchObject({
+    exchange: true,
+    entries: [
+      { sent: { units: 1000n }, received: { asset: '0.0.55', units: 7n }, fee: { units: 200n } },
+    ],
+  })
+})
+
+test('keeps a scheduled transaction apart from the one that scheduled it', () => {
+  const scheduled = record(START + 9999, -5n, {
+    isScheduled: true,
+    transactionId: record(START, 0n).transactionId,
+  })
+  expect(decodeAll([record(START, 0n), scheduled], ACCOUNT)).toHaveLength(2)
+})
+
+test('proves a trade only from a swap without any pool change', () => {
+  const swap = '0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822'
+  const mint = '0x4c209b5fc8ad50758f13e2e1088ba56a560dff690a1c6fef26394f4c03821c4f'
+  expect(provesTrade([swap])).toBe(true)
+  expect(provesTrade([swap, mint])).toBe(false)
+  expect(provesTrade([])).toBe(false)
+})
+
 test('ignores records that do not touch the account', () => {
-  expect(decode(record(START, -5n), '0.0.9')).toBeNull()
+  expect(decodeAll([record(START, -5n)], '0.0.9')).toEqual([])
 })
 
 test('marks an NFT movement as unsupported instead of dropping it', () => {

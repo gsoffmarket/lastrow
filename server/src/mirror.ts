@@ -64,6 +64,7 @@ const transactionsPage = z.object({
       transaction_hash: z.string(),
       name: z.string(),
       result: z.string(),
+      scheduled: z.boolean(),
       charged_tx_fee: z.bigint(),
       transfers: z.array(transfer),
       token_transfers: z.array(transfer.extend({ token_id: z.string() })),
@@ -95,6 +96,7 @@ export function parseTransactions(body: string): { records: ChainRecord[]; next:
       hash: Buffer.from(t.transaction_hash, 'base64').toString('hex'),
       name: t.name,
       result: t.result,
+      isScheduled: t.scheduled,
       chargedFee: t.charged_tx_fee,
       transfers: [
         ...t.transfers.map((x) => ({ account: x.account, asset: HBAR, units: x.amount })),
@@ -208,4 +210,11 @@ export function parseCredits(
       .reduce((sum, x) => sum + x.amount, 0n),
   }))
   return { credits, next: page.links?.next ?? null }
+}
+
+/** parseLogTopics lists the event signatures a contract call wrote to its log. */
+export function parseLogTopics(body: string): string[] {
+  const log = z.object({ topics: z.array(z.string()) })
+  const { logs } = z.object({ logs: z.array(log) }).parse(JSON.parse(body))
+  return logs.flatMap(({ topics }) => topics.slice(0, 1))
 }

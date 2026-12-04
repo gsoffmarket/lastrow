@@ -26,6 +26,7 @@ export type FindingType =
 
 export type Reason =
   | 'on_chain_not_in_file'
+  | 'trade_on_chain'
   | 'exchange_needs_review'
   | 'unsupported_movement'
   | 'asset_not_in_file'
