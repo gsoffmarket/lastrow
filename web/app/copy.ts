@@ -172,6 +172,7 @@ export const copy = {
     },
     reasons: {
       on_chain_not_in_file: 'This transaction is on chain but not in your file.',
+      trade_on_chain: 'The contract log proves this trade, but it is not in your file.',
       exchange_needs_review:
         'One asset left and another arrived. Accept it only if this was a trade.',
       unsupported_movement:

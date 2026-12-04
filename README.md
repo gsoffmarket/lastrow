@@ -45,14 +45,14 @@ flowchart LR
 
 ## Key features
 
-| Area           | Capability                                                                                    |
-| -------------- | --------------------------------------------------------------------------------------------- |
-| Import         | Koinly column names detected, any other CSV mapped by hand, with timezone and token choice    |
-| Reconciliation | Missing, repeated, conflicting and off-chain records, with fees and staking rewards separated |
-| Evidence       | Every change links to its transaction, and raw ledger responses are stored with checksums     |
-| Export         | Corrected CSV, change report, unresolved records and an evidence manifest, versioned          |
-| Payments       | x402 for agents, or a transfer with a memo from any wallet, credited only from the ledger     |
-| Privacy        | Public history only, no wallet connection, and files can be deleted at any time               |
+| Area           | Capability                                                                                           |
+| -------------- | ---------------------------------------------------------------------------------------------------- |
+| Import         | Koinly column names detected, any other CSV mapped by hand, with timezone and token choice           |
+| Reconciliation | Missing, repeated, conflicting and off-chain records, with fees, rewards and proven trades separated |
+| Evidence       | Every change links to its transaction, and raw ledger responses are stored with checksums            |
+| Export         | Corrected CSV, change report, unresolved records and an evidence manifest, versioned                 |
+| Payments       | x402 for agents, or a transfer with a memo from any wallet, credited only from the ledger            |
+| Privacy        | Public history only, no wallet connection, and files can be deleted at any time                      |
 
 ## Verified results
 

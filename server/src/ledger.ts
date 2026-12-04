@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto'
 import { type Delta, formatUnits, HBAR, sumDeltas } from '@lastrow/core/amount'
-import { type ChainEvent, decode, type Entry, entryDelta } from '@lastrow/core/chain'
+import {
+  type ChainEvent,
+  type ChainRecord,
+  decodeAll,
+  type Entry,
+  entryDelta,
+  provesTrade,
+} from '@lastrow/core/chain'
 import { type Finding, type Reconciliation, reconcile } from '@lastrow/core/reconcile'
 import {
   type Asset,
@@ -13,6 +20,7 @@ import {
   fetchMirror,
   MirrorError,
   type Network,
+  parseLogTopics,
   parseSnapshot,
   parseToken,
   parseTransactions,
@@ -25,6 +33,7 @@ import type { Sql } from './postgres.ts'
 export const TRANSACTIONS_MAX = 50_000
 const PAGE_SIZE = 100
 const TOKENS_MAX = 100
+const TRADE_LOOKUPS_MAX = 500
 
 export interface Job {
   id: string
@@ -60,11 +69,14 @@ export function recordingReader(sql: Sql, job: Job, onFetch: () => Promise<void>
   }
 }
 
+/** NoEvidence means the job never stored this response, because the network had none when it asked. */
+class NoEvidence extends Error {}
+
 /** storedReader never reaches the network, so a report uses exactly the evidence that was reviewed. */
 export function storedReader(sql: Sql, job: Job): Read {
   return async (path) => {
     const [row] = await sql`select body from evidence where job_id = ${job.id} and path = ${path}`
-    if (!row) throw new Error(`job ${job.id} has no evidence for ${path}`)
+    if (!row) throw new NoEvidence(`job ${job.id} has no evidence for ${path}`)
     return row.body
   }
 }
@@ -111,6 +123,8 @@ export async function buildLedger(job: Job, read: Read): Promise<Ledger> {
     isHistoryComplete,
   })
 
+  await confirmTrades(events, reconciliation.findings, read)
+
   const tokens = await readTokens(events, reconciliation.findings, job.mapping.assets, read)
   const outOfScope = new Set(reconciliation.outOfScopeRows)
   const inFile = sumDeltas(
@@ -142,16 +156,14 @@ async function readEvents(
   after: string,
   before: number,
 ): Promise<ChainEvent[]> {
-  const events: ChainEvent[] = []
-  let count = 0
+  const records: ChainRecord[] = []
   let previous = after
   let path: string | null =
     `/api/v1/transactions?account.id=${job.account_id}&timestamp=gt:${after}` +
     `&timestamp=lt:${before}&order=asc&limit=${PAGE_SIZE}`
   while (path !== null) {
     const page = parseTransactions(await read(path))
-    count += page.records.length
-    if (count > TRANSACTIONS_MAX) {
+    if (records.length + page.records.length > TRANSACTIONS_MAX) {
       throw new JobError(
         `This period has more than ${TRANSACTIONS_MAX} transactions. Choose a shorter period.`,
       )
@@ -161,12 +173,11 @@ async function readEvents(
         throw new Error(`mirror node returned ${record.consensusTimestamp} after ${previous}`)
       }
       previous = record.consensusTimestamp
-      const event = decode(record, job.account_id)
-      if (event) events.push(event)
+      records.push(record)
     }
     path = page.next
   }
-  return events
+  return decodeAll(records, job.account_id)
 }
 
 /**
@@ -194,6 +205,23 @@ function proveBalances(
   return proven
 }
 
+/** confirmTrades turns a possible exchange into an exact repair when the contract log proves a trade. */
+async function confirmTrades(events: ChainEvent[], findings: Finding[], read: Read): Promise<void> {
+  const idOf = new Map(events.map((event) => [event.consensusTimestamp, event.transactionId]))
+  const open = findings.filter((finding) => finding.reason === 'exchange_needs_review')
+  for (const finding of open.slice(0, TRADE_LOOKUPS_MAX)) {
+    const transactionId = idOf.get(finding.events[0] ?? '')
+    const body = await read(`/api/v1/contracts/results/${transactionId}`).catch((error) => {
+      // A plain transfer has no contract result. Its meaning stays open.
+      if (error instanceof MirrorError || error instanceof NoEvidence) return null
+      throw error
+    })
+    if (body === null || !provesTrade(parseLogTopics(body))) continue
+    finding.reason = 'trade_on_chain'
+    finding.automatic = true
+  }
+}
+
 /** readTokens names the tokens that findings mention but the customer's file does not. */
 async function readTokens(
   events: ChainEvent[],
@@ -215,7 +243,7 @@ async function readTokens(
       tokens.set(id, parseToken(await read(`/api/v1/tokens/${id}`)))
     } catch (error) {
       // A token the Mirror Node cannot describe is shown by its ID in raw units.
-      if (!(error instanceof MirrorError)) throw error
+      if (!(error instanceof MirrorError || error instanceof NoEvidence)) throw error
     }
   }
   return tokens

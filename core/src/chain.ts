@@ -14,6 +14,8 @@ export interface ChainRecord {
   hash: string
   name: string
   result: string
+  /** isScheduled records share an ID with the transaction that scheduled them, but run later. */
+  isScheduled: boolean
   chargedFee: bigint
   transfers: Transfer[]
   stakingRewards: { account: string; units: bigint }[]
@@ -28,7 +30,7 @@ export interface Entry {
   tag: string
 }
 
-/** ChainEvent is what one transaction record did to one account. */
+/** ChainEvent is what one whole transaction did to one account. */
 export interface ChainEvent {
   consensusTimestamp: string
   transactionId: string
@@ -64,19 +66,35 @@ function feePaidBy(account: string, record: ChainRecord): bigint | null {
   return debtors.size === 1 ? record.chargedFee : null
 }
 
-/** decode reduces a transaction record to its effect on one account, or null if it had none. */
-export function decode(record: ChainRecord, account: string): ChainEvent | null {
-  const delta: Delta = new Map()
-  for (const t of record.transfers) if (t.account === account) addToDelta(delta, t.asset, t.units)
+/**
+ * decodeAll reads records in consensus order and returns one event per transaction. A contract call
+ * writes each asset it moves as a child record, so a swap only makes sense when they are read together.
+ */
+export function decodeAll(records: ChainRecord[], account: string): ChainEvent[] {
+  const keyOf = (r: ChainRecord) => `${r.transactionId}${r.isScheduled ? '?scheduled' : ''}`
+  const events: ChainEvent[] = []
+  for (const group of Map.groupBy(records, keyOf).values()) {
+    const event = decode(group as [ChainRecord, ...ChainRecord[]], account)
+    if (event) events.push(event)
+  }
+  return events
+}
 
-  const reward = record.stakingRewards
+function decode(records: [ChainRecord, ...ChainRecord[]], account: string): ChainEvent | null {
+  const transfers = records.flatMap((r) => r.transfers).filter((t) => t.account === account)
+  const delta: Delta = new Map()
+  for (const t of transfers) addToDelta(delta, t.asset, t.units)
+
+  const reward = records
+    .flatMap((r) => r.stakingRewards)
     .filter((r) => r.account === account)
     .reduce((sum, r) => sum + r.units, 0n)
-  const fee = feePaidBy(account, record)
-  const movedNft = record.nftAccounts.includes(account)
+  const fees = records.map((r) => feePaidBy(account, r))
+  const fee = fees.every((f) => f !== null) ? fees.reduce((sum, f) => sum + f, 0n) : null
+  const movedNft = records.some((r) => r.nftAccounts.includes(account))
   if (delta.size === 0 && !movedNft && !fee && reward === 0n) return null
 
-  const { consensusTimestamp, transactionId, hash, name, result } = record
+  const { consensusTimestamp, transactionId, hash, name, result } = records[0]
   const event = { consensusTimestamp, transactionId, hash, name, result, delta }
   if (fee === null || movedNft) return { ...event, entries: null, exchange: false }
 
@@ -122,4 +140,27 @@ export function normalizeReference(text: string): string | null {
   if (/^(0x)?[0-9a-f]{96}$/i.test(ref)) return ref.replace(/^0x/i, '').toLowerCase()
   if (/^[A-Za-z0-9+/]{64}$/.test(ref)) return Buffer.from(ref, 'base64').toString('hex')
   return null
+}
+
+// Event signatures that exchanges built on Uniswap V2 and V3 write to their contract log.
+const SWAP_EVENTS = [
+  '0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822',
+  '0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67',
+]
+const POOL_EVENTS = [
+  '0x4c209b5fc8ad50758f13e2e1088ba56a560dff690a1c6fef26394f4c03821c4f',
+  '0xdccd412f0b1252819cb1fd330b93224ca42612892bb3f4f789976e6d81936496',
+  '0x7a53080ba414158be7ec69b987b5fb7d07dee101fe85488f0853ae16239d0bde',
+  '0x0c396cd989a39f4459b5fa1aed6a9a8dcdbc45908acfd67e028cd568da98982c',
+]
+
+/**
+ * provesTrade reports whether a contract log shows a plain exchange of assets. Adding to or leaving a
+ * pool can swap along the way, so any pool event means the transaction was more than a trade.
+ */
+export function provesTrade(logTopics: string[]): boolean {
+  return (
+    logTopics.some((topic) => SWAP_EVENTS.includes(topic)) &&
+    !logTopics.some((topic) => POOL_EVENTS.includes(topic))
+  )
 }

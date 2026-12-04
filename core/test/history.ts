@@ -1,5 +1,5 @@
 import { HBAR } from '../src/amount.ts'
-import { type ChainEvent, type ChainRecord, decode } from '../src/chain.ts'
+import { type ChainEvent, type ChainRecord, decodeAll } from '../src/chain.ts'
 import type { Row } from '../src/statement.ts'
 
 export const ACCOUNT = '0.0.1001'
@@ -18,6 +18,7 @@ export function record(
     hash: seconds.toString(16).padStart(96, '0'),
     name: 'CRYPTOTRANSFER',
     result: 'SUCCESS',
+    isScheduled: false,
     chargedFee: fee,
     transfers: [
       { account: ACCOUNT, asset: HBAR, units: hbar - fee },
@@ -31,7 +32,7 @@ export function record(
 }
 
 export function event(...args: Parameters<typeof record>): ChainEvent {
-  const decoded = decode(record(...args), ACCOUNT)
+  const [decoded] = decodeAll([record(...args)], ACCOUNT)
   if (!decoded) throw new Error('the record does not touch the account')
   return decoded
 }
