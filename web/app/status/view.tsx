@@ -1,8 +1,8 @@
 'use client'
 import { useApi } from '../client.ts'
 import { copy } from '../copy.ts'
+import { SiteHeader } from '../site-header.tsx'
 import { Status } from '../status.tsx'
-import { Wordmark } from '../wordmark.tsx'
 
 const text = copy.status
 type Part = keyof typeof text.parts
@@ -13,9 +13,7 @@ export default function StatusPage() {
   const parts = error ? { repairs: false } : value
   return (
     <div className="mx-auto max-w-[1200px] px-6">
-      <header className="flex h-16 items-center">
-        <Wordmark href="/" />
-      </header>
+      <SiteHeader />
       <main id="main" className="max-w-xl py-16">
         <h1 className="heading">{text.title}</h1>
         {parts && (

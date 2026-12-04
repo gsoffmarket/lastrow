@@ -3,7 +3,7 @@ import Link from 'next/link'
 import review from '../public/review.png'
 import { copy } from './copy.ts'
 import benchmark from './evidence/results.json'
-import { Wordmark } from './wordmark.tsx'
+import { SiteHeader } from './site-header.tsx'
 
 const text = copy.landing
 
@@ -19,23 +19,7 @@ const measured = [
 export default function Landing() {
   return (
     <div className="mx-auto max-w-[1200px] px-6">
-      <header className="flex h-16 items-center justify-between gap-6">
-        <Wordmark href="/" />
-        <nav className="flex items-center gap-6 uppercase">
-          <a href="#product" className="py-3 max-md:hidden">
-            {text.nav.product}
-          </a>
-          <a href="#how" className="py-3 max-md:hidden">
-            {text.nav.how}
-          </a>
-          <Link href="/developers" className="py-3 max-sm:hidden">
-            {text.nav.developers}
-          </Link>
-          <Link href="/sign-in" className="button normal-case">
-            {copy.signIn.link}
-          </Link>
-        </nav>
-      </header>
+      <SiteHeader />
       <main id="main">
         <section className="py-24">
           <p className="label">{text.eyebrow}</p>

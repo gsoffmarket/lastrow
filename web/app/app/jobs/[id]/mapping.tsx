@@ -93,29 +93,31 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
       </div>
       <section>
         <h2 className="text-xl">{text.previewTitle}</h2>
-        <ScrollArea label={text.previewTitle}>
-          <table className="w-full whitespace-nowrap">
-            <thead>
-              <tr>
-                {header.map((name) => (
-                  <th key={name}>{name}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: file rows have no identity but their position
-                <tr key={i}>
-                  {header.map((name, column) => (
-                    <td key={name} className="max-w-60 truncate tabular-nums">
-                      {row[column]}
-                    </td>
+        <div className="mt-4">
+          <ScrollArea label={text.previewTitle}>
+            <table className="w-full whitespace-nowrap">
+              <thead>
+                <tr>
+                  {header.map((name) => (
+                    <th key={name}>{name}</th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollArea>
+              </thead>
+              <tbody>
+                {rows.map((row, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: file rows have no identity but their position
+                  <tr key={i}>
+                    {header.map((name, column) => (
+                      <td key={name} className="max-w-60 truncate tabular-nums">
+                        {row[column]}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollArea>
+        </div>
       </section>
       <section>
         <h2 className="text-xl">{text.columnsTitle}</h2>
