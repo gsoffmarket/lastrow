@@ -1,0 +1,43 @@
+# Architecture
+
+An accounting file and a public ledger describe the same account and disagree. LastRow finds where, and proposes repairs that can each be checked.
+
+## Codemap
+
+- `core/` holds the rules. `chain` turns a ledger record into its effect on one account. `statement` reads the customer's CSV. `reconcile` compares them. `report` applies decisions and writes files.
+- `server/src/ledger.ts` joins the core to the outside: file plus evidence in, findings out.
+- `server/src/api.ts` and `server/src/worker.ts` are two processes over one Postgres database. The API accepts work and the worker does it.
+- `server/src/mirror.ts` and `server/src/payments.ts` are the only code that talks to Hedera services.
+- `web/` is an interface over the API and holds no rules of its own.
+
+## Invariants
+
+- `core` imports nothing from `server` or `web`, and does no I/O.
+- Amounts are integers in the asset's smallest unit. No JavaScript number ever holds money.
+- A transaction is added to a file automatically only if no remaining row could be a distorted copy of it.
+- A row is never dropped. It is kept, replaced by evidence, or removed as a proven repeat.
+- A report is derived from stored evidence only, so the customer downloads what they reviewed.
+- Only the public ledger can credit a payment. A facilitator's answer is never proof.
+- A signed transaction can pay for one job, enforced by a unique constraint.
+- The server holds no private keys.
+
+## Key decisions
+
+- **Postgres as the queue.** Jobs are leased with `for update skip locked` and fenced by an attempt number. Redis and BullMQ would add a second store to keep consistent, and no measurement asks for one.
+- **Files in Postgres.** Uploads are capped at 20 MiB and deleted with their job in one statement. Object storage would be the choice for larger files.
+- **Findings from evidence, not stored rows.** File, mapping and raw responses determine everything else, so a rule change can be replayed.
+- **Balance proof.** Mirror Node snapshots are 15 minutes apart, so history is fetched from the opening snapshot itself. Snapshots list at most 50 tokens, and assets beyond that are shown as not available.
+- **Fees.** Transfer lists already contain the fee. It is labelled, never added. When an Ethereum sender and relayer may share it, the record goes to review.
+- **Passwordless sign-in built in.** It needs two small tables and any SMTP provider. A hosted identity service would be another processor of customer data.
+
+## Defaults applied
+
+UUIDv7 public IDs, `timestamptz` in UTC, hard deletes, server-side sessions in a `__Host-` cookie, structured JSON logs, environment-only configuration, hashed tokens, additive `/v1` API.
+
+## To verify
+
+The Koinly column names come from its published article. A real import into a separate wallet has not been run yet.
+
+## Not planned
+
+Tax calculation, trading, custody of customer funds, and chains other than Hedera.
