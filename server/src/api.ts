@@ -19,6 +19,7 @@ import {
   readTable,
   StatementError,
 } from '@lastrow/core/statement'
+import { encodePaymentRequiredHeader, encodePaymentResponseHeader } from '@x402/core/http'
 import Fastify, { type FastifyRequest } from 'fastify'
 import {
   jsonSchemaTransform,
@@ -30,6 +31,13 @@ import { z } from 'zod'
 import { config } from './config.ts'
 import { buildLedger, type Job, sha256, storedReader } from './ledger.ts'
 import { fetchMirror, MirrorError, parseAccountId, parseToken, parseTokens } from './mirror.ts'
+import {
+  challengeFor,
+  openPayment,
+  PaymentRejected,
+  recognizeRevenue,
+  submitPayment,
+} from './payments.ts'
 import { connect, migrate } from './postgres.ts'
 
 const SESSION_COOKIE = '__Host-session'
@@ -49,6 +57,8 @@ class ApiError extends Error {
   }
 }
 
+const notStartable = () =>
+  new ApiError(409, 'CONFLICT', 'Confirm the column mapping before starting, and start only once.')
 const notFound = () => new ApiError(404, 'NOT_FOUND', 'We could not find this repair.')
 const tokenHash = (token: string) => Buffer.from(sha256(token), 'hex')
 
@@ -87,7 +97,18 @@ app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => 
   })
 })
 
+/** userOf accepts a browser session or an API key. Agents use keys; keys cannot manage other keys. */
 async function userOf(request: FastifyRequest): Promise<string> {
+  const key = /^Bearer (lr_\S{1,100})$/.exec(request.headers.authorization ?? '')?.[1]
+  if (key) {
+    const [owner] = await sql`
+      update api_keys set last_used_at = now() where token_hash = ${tokenHash(key)} returning user_id`
+    if (owner) return owner.user_id
+  }
+  return sessionUserOf(request)
+}
+
+async function sessionUserOf(request: FastifyRequest): Promise<string> {
   const token = request.cookies[SESSION_COOKIE]
   if (token) {
     const [session] = await sql`
@@ -166,6 +187,29 @@ app.delete('/v1/session', async (request, reply) => {
   if (token) await sql`delete from sessions where token_hash = ${tokenHash(token)}`
   return reply.clearCookie(SESSION_COOKIE, { path: '/', secure: true }).status(204).send()
 })
+
+app.get('/v1/keys', async (request) => {
+  const userId = await sessionUserOf(request)
+  return sql`
+    select id, created_at, last_used_at from api_keys where user_id = ${userId} order by id desc`
+})
+
+app.post('/v1/keys', async (request, reply) => {
+  const userId = await sessionUserOf(request)
+  const key = `lr_${randomBytes(32).toString('base64url')}`
+  await sql`insert into api_keys ${sql({ user_id: userId, token_hash: tokenHash(key) })}`
+  return reply.status(201).send({ key })
+})
+
+app.delete(
+  '/v1/keys/:id',
+  { schema: { params: z.strictObject({ id: z.uuid() }) } },
+  async (request, reply) => {
+    const userId = await sessionUserOf(request)
+    await sql`delete from api_keys where id = ${request.params.id} and user_id = ${userId}`
+    return reply.status(204).send()
+  },
+)
 
 app.post(
   '/v1/jobs',
@@ -250,7 +294,9 @@ app.get('/v1/jobs/:id', { schema: { params: jobParams } }, async (request) => {
   const reports = await sql`
     select version, min(created_at) as created_at, array_agg(name order by name) as files
     from report_files where job_id = ${id} group by version order by version desc limit 20`
-  return { ...job, events, reports }
+  const [payment] = await sql`
+    select network, pay_to, tinybars, memo, status, transaction_id from payments where job_id = ${id}`
+  return { ...job, events, reports, payment: payment ?? null }
 })
 
 app.delete('/v1/jobs/:id', { schema: { params: jobParams } }, async (request, reply) => {
@@ -326,15 +372,43 @@ app.put(
   },
 )
 
-app.post('/v1/jobs/:id/start', { schema: { params: jobParams } }, async (request, reply) => {
-  const { id } = await jobOf(request, request.params.id)
-  const started = await sql`
-    update jobs set status = 'queued' where id = ${id} and status = 'draft' and mapping is not null`
-  if (started.count === 0) {
-    throw new ApiError(409, 'CONFLICT', 'Confirm the column mapping before starting.')
-  }
-  return reply.status(202).send()
-})
+app.post(
+  '/v1/jobs/:id/start',
+  {
+    schema: {
+      description:
+        'Starts a repair. Answers 402 with x402 terms until a payment is signed, when payments are on.',
+      params: jobParams,
+    },
+    config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+  },
+  async (request, reply) => {
+    const { id } = await jobOf(request, request.params.id)
+    if (!config.payments) {
+      const started = await sql`
+        update jobs set status = 'queued'
+        where id = ${id} and status = 'draft' and mapping is not null`
+      if (started.count === 0) throw notStartable()
+      return reply.status(202).send()
+    }
+    const payment = await openPayment(sql, id)
+    if (!payment) throw notStartable()
+    const header = request.headers['payment-signature']
+    if (typeof header !== 'string') {
+      const challenge = await challengeFor(payment, `${config.APP_URL}/v1/jobs/${id}/start`)
+      return reply
+        .status(402)
+        .header('payment-required', encodePaymentRequiredHeader(challenge))
+        .send(challenge)
+    }
+    const settlement = await submitPayment(sql, payment, header).catch((error) => {
+      if (!(error instanceof PaymentRejected)) throw error
+      throw new ApiError(422, 'PAYMENT_REJECTED', `${error.message}. No charge was made.`)
+    })
+    if (settlement) reply.header('payment-response', encodePaymentResponseHeader(settlement))
+    return reply.status(202).send()
+  },
+)
 
 app.get(
   '/v1/jobs/:id/findings',
@@ -445,6 +519,7 @@ app.post('/v1/jobs/:id/reports', { schema: { params: jobParams } }, async (reque
     await tx`insert into report_files ${tx(rows)}`
     return next
   })
+  await recognizeRevenue(sql, job.id)
   return reply.status(201).send({
     version,
     lines: repair.lines.length,

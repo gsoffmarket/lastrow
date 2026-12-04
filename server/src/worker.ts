@@ -9,11 +9,13 @@ import {
   recordingReader,
   sha256,
 } from './ledger.ts'
+import { confirmPayments } from './payments.ts'
 import { connect, migrate, type Sql } from './postgres.ts'
 
 const LEASE = '2 minutes'
 const ATTEMPTS_MAX = 5
 const IDLE_MS = 1000
+const PAYMENT_CHECK_MS = 5000
 const INSERT_ROWS_MAX = 1000
 
 /** LeaseLost means another worker owns the job now, so this one must stop without writing. */
@@ -130,6 +132,17 @@ process.once('SIGTERM', () => {
   isStopping = true
 })
 
+// Payments are checked on their own clock, so a long comparison never delays a customer who has paid.
+async function watchPayments(): Promise<void> {
+  while (!isStopping) {
+    await confirmPayments(sql).catch((error) =>
+      console.error(JSON.stringify({ event: 'payment_check_error', error: String(error) })),
+    )
+    await new Promise((resolve) => setTimeout(resolve, PAYMENT_CHECK_MS))
+  }
+}
+const paymentWatch = watchPayments()
+
 while (!isStopping) {
   try {
     const hasSent = await sendSignInLink(sql)
@@ -141,4 +154,5 @@ while (!isStopping) {
     await new Promise((resolve) => setTimeout(resolve, IDLE_MS))
   }
 }
+await paymentWatch
 await sql.end()
