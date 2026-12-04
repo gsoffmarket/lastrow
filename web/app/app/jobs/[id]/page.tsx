@@ -1,12 +1,13 @@
 'use client'
 import { useParams, useRouter } from 'next/navigation'
-import { formatPeriod, type Job, send, useAction, useApi } from '../../../client.ts'
+import { formatPeriod, type Job, type Payment, send, useAction, useApi } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
 import { ErrorNote, Status } from '../../../status.tsx'
 import { MappingForm } from './mapping.tsx'
 import { Review } from './review.tsx'
 
 const POLL_MS = 1500
+const isWaiting = (job: Job) => job.status === 'awaiting_payment' || isWorking(job)
 const isWorking = (job: Job) => job.status === 'queued' || job.status === 'running'
 
 export default function JobPage() {
@@ -16,7 +17,7 @@ export default function JobPage() {
     value: job,
     error,
     load,
-  } = useApi<Job>(`/v1/jobs/${id}`, (j) => (isWorking(j) ? POLL_MS : null))
+  } = useApi<Job>(`/v1/jobs/${id}`, (j) => (isWaiting(j) ? POLL_MS : null))
   const removal = useAction()
   const remove = () => {
     if (!confirm(copy.remove.confirm)) return
@@ -35,6 +36,7 @@ export default function JobPage() {
       <ErrorNote message={error} />
       <div className="mt-4">
         {job.status === 'draft' && <MappingForm jobId={id} onStart={load} />}
+        {job.status === 'awaiting_payment' && job.payment && <PaymentStep payment={job.payment} />}
         {isWorking(job) && <Progress job={job} />}
         {job.status === 'failed' && (
           <>
@@ -76,6 +78,35 @@ function Progress({ job }: { job: Job }) {
           </li>
         ))}
       </ol>
+    </>
+  )
+}
+
+function PaymentStep({ payment }: { payment: Payment }) {
+  const text = copy.payment
+  const whole = payment.tinybars.padStart(9, '0')
+  const hbar = `${whole.slice(0, -8)}.${whole.slice(-8)}`.replace(/\.?0+$/, '')
+  return (
+    <>
+      <h1 className="heading">{text.title}</h1>
+      <p className="mt-4 text-base text-stone">{text.lead}</p>
+      <div className="panel mt-8 max-w-xl p-6">
+        <p>{text.steps}</p>
+        <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-8 gap-y-4 tabular-nums">
+          <dt className="text-stone">{text.amount}</dt>
+          <dd className="select-all text-xl">{hbar} HBAR</dd>
+          <dt className="text-stone">{text.to}</dt>
+          <dd className="select-all text-xl">{payment.pay_to}</dd>
+          <dt className="text-stone">{text.memo}</dt>
+          <dd className="select-all break-all font-mono text-xl">{payment.memo}</dd>
+        </dl>
+      </div>
+      <div className="mt-6 space-y-2" aria-live="polite">
+        <Status kind={payment.status === 'mismatch' ? 'blocked' : 'neutral'}>
+          {text.states[payment.status]}
+        </Status>
+        {payment.network === 'testnet' && <p className="text-stone">{text.testnet}</p>}
+      </div>
     </>
   )
 }

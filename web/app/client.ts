@@ -24,7 +24,16 @@ export interface Balance {
   isProven: boolean | null
 }
 
+export interface Payment {
+  network: JobSummary['network']
+  pay_to: string
+  tinybars: string
+  memo: string
+  status: keyof typeof copy.payment.states
+}
+
 export interface Job extends JobSummary {
+  payment: Payment | null
   error: string | null
   result: {
     matchedRows: number
@@ -73,6 +82,8 @@ export async function send<T = void>(path: string, init: RequestInit = {}): Prom
     throw new Error(copy.errors.offline)
   })
   if (response.status === 401 && path !== '/v1/session') location.assign('/sign-in')
+  // 402 is the normal answer to starting a paid repair. The job itself then carries the terms.
+  if (response.status === 402) return undefined as T
   if (!response.ok) {
     const body = await response.json().catch(() => null)
     throw new Error(body?.error?.message ?? copy.errors.unexpected)

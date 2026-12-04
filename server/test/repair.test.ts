@@ -11,14 +11,7 @@ const TO = '2026-11-28T00:00:00Z'
 
 const API = 'http://localhost:4100'
 const MAIL = process.env.MAIL_API_URL ?? 'http://localhost:54380'
-const env = {
-  DATABASE_URL: 'postgres://lastrow:lastrow@localhost:54377/lastrow',
-  APP_URL: 'http://localhost:3000',
-  SMTP_URL: 'smtp://localhost:54325',
-  MAIL_FROM: 'signin@lastrow.test',
-  ...process.env,
-  PORT: '4100',
-}
+const env = { ...process.env, PORT: '4100' }
 const HBAR_ASSET = { label: 'HBAR', id: 'HBAR', decimals: 8 }
 const MAPPING = {
   columns: {

@@ -172,3 +172,40 @@ export function parseTokens(body: string): Token[] {
 export function parseAccountId(body: string): string {
   return z.object({ account: z.string() }).parse(JSON.parse(body)).account
 }
+
+/** Credit is an HBAR amount that one successful or failed transaction moved into an account. */
+export interface Credit {
+  transactionId: string
+  isSuccess: boolean
+  memo: string
+  tinybars: bigint
+}
+
+const creditsPage = z.object({
+  transactions: z.array(
+    z.object({
+      transaction_id: z.string(),
+      result: z.string(),
+      memo_base64: z.string().nullable(),
+      transfers: z.array(transfer),
+    }),
+  ),
+  links: next.optional(),
+})
+
+/** parseCredits reads what each transaction paid into one account. */
+export function parseCredits(
+  body: string,
+  account: string,
+): { credits: Credit[]; next: string | null } {
+  const page = creditsPage.parse(parseJson(body))
+  const credits = page.transactions.map((t) => ({
+    transactionId: t.transaction_id,
+    isSuccess: t.result === 'SUCCESS',
+    memo: Buffer.from(t.memo_base64 ?? '', 'base64').toString('utf8'),
+    tinybars: t.transfers
+      .filter((x) => x.account === account)
+      .reduce((sum, x) => sum + x.amount, 0n),
+  }))
+  return { credits, next: page.links?.next ?? null }
+}

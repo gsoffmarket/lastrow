@@ -9,6 +9,12 @@ export default defineConfig({
         test: {
           name: 'server',
           include: ['server/test/**/*.test.ts'],
+          env: {
+            DATABASE_URL: 'postgres://lastrow:lastrow@localhost:54377/lastrow',
+            APP_URL: 'http://localhost:3000',
+            SMTP_URL: 'smtp://localhost:54325',
+            MAIL_FROM: 'signin@lastrow.test',
+          },
           testTimeout: 120_000,
           hookTimeout: 30_000,
         },
