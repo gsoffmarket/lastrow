@@ -15,4 +15,5 @@ export function proxy(request: NextRequest): NextResponse {
   return NextResponse.rewrite(new URL(path + search, backend), { request: { headers } })
 }
 
-export const config = { matcher: ['/v1/:path*', '/.well-known/lastrow-agent.json'] }
+// Uploads to /v1/jobs take the rewrite in next.config.ts, because Vercel limits what a proxy may carry.
+export const config = { matcher: ['/v1/((?!jobs$).*)', '/.well-known/lastrow-agent.json'] }
