@@ -100,7 +100,8 @@ export async function send<T = void>(path: string, init: RequestInit = {}): Prom
   if (response.status === 402) return undefined as T
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    const { message = copy.errors.unexpected, code, requestId } = body?.error ?? {}
+    // Every refusal from the API explains itself. Any other answer means the API was not reached.
+    const { message = copy.errors.unavailable, code, requestId } = body?.error ?? {}
     const reference = response.status >= 500 && requestId ? copy.errors.reference(requestId) : ''
     throw new Failure(`${message} ${reference}`.trim(), code)
   }
