@@ -4,10 +4,10 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import { buildLedger, type Job } from '../src/ledger.ts'
 import { fetchMirror } from '../src/mirror.ts'
 
-// A public mainnet account over a closed period. Settled history never changes, so counts are fixed.
-const ACCOUNT = '0.0.1875836'
-const FROM = '2026-09-01T00:00:00Z'
-const TO = '2026-11-28T00:00:00Z'
+// A service account on mainnet over a closed period. Settled history never changes, so counts are fixed.
+const ACCOUNT = '0.0.10571514'
+const FROM = '2026-10-01T00:00:00Z'
+const TO = '2026-12-01T00:00:00Z'
 
 const API = 'http://localhost:4100'
 const MAIL = process.env.MAIL_API_URL ?? 'http://localhost:54380'
