@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { HBAR } from '../src/amount.ts'
-import { decodeAll, normalizeReference, provesTrade } from '../src/chain.ts'
+import { decodeAll, explain, normalizeReference } from '../src/chain.ts'
 import { ACCOUNT, event, record, START } from './history.ts'
 
 test('separates the fee from the amount sent without counting it twice', () => {
@@ -73,12 +73,28 @@ test('keeps a scheduled transaction apart from the one that scheduled it', () =>
   expect(decodeAll([record(START, 0n), scheduled], ACCOUNT)).toHaveLength(2)
 })
 
-test('proves a trade only from a swap without any pool change', () => {
-  const swap = '0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822'
-  const mint = '0x4c209b5fc8ad50758f13e2e1088ba56a560dff690a1c6fef26394f4c03821c4f'
-  expect(provesTrade([swap])).toBe(true)
-  expect(provesTrade([swap, mint])).toBe(false)
-  expect(provesTrade([])).toBe(false)
+const SWAP = '0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822'
+const JOIN = '0x4c209b5fc8ad50758f13e2e1088ba56a560dff690a1c6fef26394f4c03821c4f'
+const tokenMove = (units: bigint) => ({ account: ACCOUNT, asset: '0.0.55', units })
+const hbarMove = (units: bigint) => ({ account: ACCOUNT, asset: HBAR, units })
+
+test('calls an exchange a trade only when the log shows a swap and no pool change', () => {
+  const swap = event(START, 0n, { transfers: [hbarMove(-1200n), tokenMove(7n)] })
+  expect(explain(swap, [SWAP])).toBe('trade')
+  expect(explain(swap, [SWAP, JOIN])).toBe('liquidity_added')
+  expect(explain(swap, [])).toBeNull()
+})
+
+test('does not mistake a staking reward for the price of an NFT', () => {
+  const nftAccounts = [ACCOUNT]
+  const sale = event(START, 0n, { nftAccounts, transfers: [hbarMove(800n), tokenMove(-1n)] })
+  expect(explain(sale, [])).toBe('nft_sold')
+  const gift = event(START, 0n, {
+    nftAccounts,
+    transfers: [hbarMove(300n), tokenMove(-1n)],
+    stakingRewards: [{ account: ACCOUNT, units: 500n }],
+  })
+  expect(explain(gift, [])).toBe('nft_moved')
 })
 
 test('ignores records that do not touch the account', () => {
