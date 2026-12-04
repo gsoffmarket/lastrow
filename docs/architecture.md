@@ -34,7 +34,7 @@ An accounting file and a public ledger describe the same account and disagree. L
 - **Fees.** Transfer lists already contain the fee. It is labelled, never added. When an Ethereum sender and relayer may share it, the record goes to review.
 - **Books anyone can check.** The journal is published to a Hedera topic. The agent page reads the agent's own account with the customer engine, so its figures come from the ledger and not from the database.
 - **Identity bound by the account memo.** An HCS-14 identifier is only a hash of public facts. The memo, which only the account's key can set, ties it to the account.
-- **Operator commands, not an admin site.** Refunds run on the server over SSH, which needs no second login system to defend.
+- **Operator access needs two things.** A listed email and a one-time authenticator code open the operator site for 15 minutes. It can ask for a refund, but the signer still decides.
 - **Passwordless sign-in built in.** It needs two small tables and any SMTP provider. A hosted identity service would be another processor of customer data.
 
 ## Defaults applied

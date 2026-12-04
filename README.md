@@ -64,6 +64,8 @@ Each command reads public mainnet history and needs no account or key.
 | 0.0.10571514, 61 days | 13     | Exact to the tinybar | `node examples/prove.ts 0.0.10571514 2026-10-01 2026-12-01`              |
 | 0.0.9723319, 3 hours  | 11,342 | Exact to the tinybar | `node examples/prove.ts 0.0.9723319 2026-11-28T00:00Z 2026-11-28T03:00Z` |
 
+A benchmark damages real histories in known ways and scores the repair. With transaction references in the file, it recovered 1,390 of 1,390 removed transactions and made no wrong repairs. Without them it also made none, and left more for review. Run `node examples/evaluate.ts` for the full table, or see `/evidence` in the app.
+
 `pnpm test:integration` removes and repeats rows in a real account's export and checks that the repaired file matches the complete one.
 
 ## How it is built
@@ -72,13 +74,13 @@ Each command reads public mainnet history and needs no account or key.
 - Postgres holds jobs, evidence and payments, so one transaction covers a change and its record.
 - Tests use a real database, real email delivery, the real x402 facilitator and real ledger history.
 
-| Milestone                                               | State |
-| ------------------------------------------------------- | ----- |
-| Reconciliation, review and export                       | Built |
-| Incoming payments and API keys                          | Built |
-| Agent that buys AI calls within a budget, and refunds   | Built |
-| Public books on Hedera, and a verifiable agent identity | Built |
-| A paid supplier of transaction evidence                 | Next  |
+| Milestone                                                   | State |
+| ----------------------------------------------------------- | ----- |
+| Reconciliation, review and export                           | Built |
+| Incoming payments and API keys                              | Built |
+| Agent that buys AI calls within a budget, and refunds       | Built |
+| Public books, identity, operator site and measured evidence | Built |
+| A paid supplier of transaction evidence                     | Next  |
 
 ## Quick start
 

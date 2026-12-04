@@ -27,7 +27,13 @@ export const copy = {
     privacy:
       'LastRow reads public history only. It never asks for a seed phrase or a private key, and you can delete your files at any time.',
     footer: 'LastRow does not provide tax advice.',
-    links: { evidence: 'Evidence', agent: 'Agent', privacy: 'Privacy', terms: 'Terms' },
+    links: {
+      evidence: 'Evidence',
+      agent: 'Agent',
+      status: 'Status',
+      privacy: 'Privacy',
+      terms: 'Terms',
+    },
   },
   agent: {
     title: 'LastRow transaction repair agent',
@@ -69,6 +75,36 @@ export const copy = {
     no: 'No',
     of: (part: number, whole: number) => `${part} of ${whole}`,
     source: 'Run it yourself',
+  },
+  status: {
+    title: 'Service status',
+    up: 'Working',
+    down: 'Not responding',
+    parts: {
+      repairs: 'Repairs',
+      ledger: 'Hedera history',
+      payments: 'x402 payments',
+      refunds: 'Agent spending and refunds',
+    },
+    support: 'Report a problem',
+  },
+  operator: {
+    title: 'Agent operations',
+    code: 'Authenticator code',
+    enter: 'Continue',
+    pauses: { intake: 'New paid jobs', purchases: 'Agent purchases' },
+    pause: 'Pause',
+    resume: 'Resume',
+    running: 'Running',
+    paused: 'Paused',
+    refunds: 'Payments without a delivered repair',
+    noRefunds: 'Every payment has a delivered repair.',
+    refund: 'Refund',
+    confirm: (hbar: string, payer: string) =>
+      `Refund ${hbar} HBAR to ${payer}? If that account belongs to an exchange, ask the customer first.`,
+    from: (hbar: string, payer: string) => `${hbar} HBAR from ${payer}`,
+    spends: 'Recent spending',
+    history: 'Recent operator actions',
   },
   privacy: {
     title: 'Privacy and retention',
