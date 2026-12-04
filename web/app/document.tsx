@@ -1,6 +1,12 @@
 import { Wordmark } from './wordmark.tsx'
 
-export function Document({ title, paragraphs }: { title: string; paragraphs: string[] }) {
+interface DocumentProps {
+  title: string
+  paragraphs: string[]
+  links?: Record<string, string>
+}
+
+export function Document({ title, paragraphs, links = {} }: DocumentProps) {
   return (
     <div className="mx-auto max-w-[1200px] px-6">
       <header className="flex h-16 items-center">
@@ -11,6 +17,13 @@ export function Document({ title, paragraphs }: { title: string; paragraphs: str
         {paragraphs.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}
+        <div className="flex flex-wrap gap-3 pt-4 text-bone">
+          {Object.entries(links).map(([href, name]) => (
+            <a key={href} className="button" href={href}>
+              {name}
+            </a>
+          ))}
+        </div>
       </main>
     </div>
   )

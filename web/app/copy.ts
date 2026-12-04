@@ -7,6 +7,8 @@ export const copy = {
     title: 'Find missing crypto transactions. Repair your accounting CSV.',
     lead: 'Compare your Hedera wallet history with your accounting export, recover missing records and download an evidence-linked file for review.',
     start: 'Repair a transaction file',
+    verified: 'See a verified example',
+    nav: { product: 'Product', how: 'How it works', developers: 'Developers' },
     example:
       'A controlled example: the public history of a Hedera service account, compared with an export that had rows removed, repeated and changed on purpose.',
     exampleAlt: 'The review screen, with a balance check and a list of proposed repairs',
@@ -19,19 +21,52 @@ export const copy = {
       ['Review', 'Exact repairs are applied. Anything uncertain waits for your decision.'],
       ['Import', 'Download the corrected file with a list of every change and its source.'],
     ],
+    howTitle: 'How it works',
     proofTitle: 'The balances have to agree',
     proof:
       'The opening balance plus every recorded movement must equal the closing balance. When it does, no transaction is missing from the history. When it does not, the report says so.',
-    caution:
-      'When two records could match the same row, LastRow keeps both and asks you. It never guesses an amount, a token or a tax label.',
-    privacyTitle: 'Your wallet stays yours',
-    privacy:
-      'LastRow reads public history only. It never asks for a seed phrase or a private key, and you can delete your files at any time.',
+    proofLabels: {
+      recovered: 'Removed records recovered',
+      flagged: 'Other faults flagged',
+      wrong: 'Wrong repairs',
+    },
+    proofNote: 'Measured on real Hedera histories, with transaction references in the file.',
+    outputTitle: 'Use the file you already have',
+    output: [
+      'Any CSV can be mapped, and Koinly column names are recognised.',
+      'The corrected file uses the columns of the Koinly universal format, with one file for each account.',
+      'A change report, the unresolved records and the evidence come with it.',
+    ],
+    economyTitle: 'An agent that pays its own way',
+    economy:
+      'When free evidence cannot explain a transaction, the agent buys help from its own Hedera account. It spends at most half of what you paid, and its books are public.',
+    economyLink: 'See its earnings and costs',
+    priceTitle: 'Review the price before you pay. No subscription.',
+    questions: [
+      [
+        'Do you need access to my wallet?',
+        'No. LastRow reads public history only. It never asks for a seed phrase or a private key.',
+      ],
+      [
+        'What happens to records you cannot explain?',
+        'They stay separate for you to review. LastRow never guesses an amount, a token or a tax label.',
+      ],
+      [
+        'What if the repair cannot be delivered?',
+        'Your payment is refunded to the account that paid.',
+      ],
+      [
+        'Who can see my file?',
+        'Only you. It is deleted after 30 days, or as soon as you delete the job.',
+      ],
+    ],
     footer: 'LastRow does not provide tax advice.',
     links: {
       evidence: 'Evidence',
       agent: 'Agent',
       status: 'Status',
+      developers: 'Developers',
+      support: 'Support',
       privacy: 'Privacy',
       terms: 'Terms',
     },
@@ -74,7 +109,8 @@ export const copy = {
     },
     yes: 'Yes',
     no: 'No',
-    of: (part: number, whole: number) => `${part} of ${whole}`,
+    of: (part: number, whole: number) =>
+      `${part.toLocaleString('en')} of ${whole.toLocaleString('en')}`,
     source: 'Run it yourself',
   },
   status: {
@@ -106,6 +142,58 @@ export const copy = {
     from: (hbar: string, payer: string) => `${hbar} HBAR from ${payer}`,
     spends: 'Recent spending',
     history: 'Recent operator actions',
+  },
+  support: {
+    title: 'Contact support',
+    paragraphs: [
+      'Report a problem or ask a question on GitHub. Include the job page address, but never attach a private file.',
+      'Report a security problem privately instead.',
+    ],
+    links: {
+      'https://github.com/gsoffmarket/lastrow/issues/new/choose': 'Open an issue',
+      'https://github.com/gsoffmarket/lastrow/security/advisories/new': 'Report a security problem',
+    },
+  },
+  developers: {
+    title: 'Submit a repair job from your agent',
+    lead: 'Create an API key in your workspace, then follow these steps. When a repair has a price, the server answers 402 with x402 terms, and any x402 client on Hedera can pay them.',
+    reference: 'View API reference',
+    example: 'See a complete agent',
+    discover: 'Discover LastRow',
+    steps: [
+      [
+        'Upload the file',
+        `curl "$LASTROW/v1/jobs?network=mainnet&account=0.0.10571514&from=2026-10-01T00:00:00Z&to=2026-12-01T00:00:00Z&fileName=history.csv" \\
+  -H "authorization: Bearer $KEY" -H "content-type: text/csv" --data-binary @history.csv`,
+      ],
+      [
+        'Say how to read it',
+        `curl -X PUT "$LASTROW/v1/jobs/$JOB/mapping" \\
+  -H "authorization: Bearer $KEY" -H "content-type: application/json" \\
+  -d '{"columns":{"date":"Date","sentAmount":"Sent Amount","sentCurrency":"Sent Currency","txRef":"TxHash"},
+       "timezone":"UTC","dateOrder":"ymd","decimalSeparator":".","feeIncluded":false,
+       "assets":[{"label":"HBAR","id":"HBAR"}]}'`,
+      ],
+      [
+        'Start, and pay if asked',
+        `curl -i -X POST "$LASTROW/v1/jobs/$JOB/start" -H "authorization: Bearer $KEY"`,
+      ],
+      [
+        'Check until the status is ready',
+        `curl "$LASTROW/v1/jobs/$JOB" -H "authorization: Bearer $KEY"`,
+      ],
+      [
+        'Create and download the repaired file',
+        `curl -X POST "$LASTROW/v1/jobs/$JOB/reports" -H "authorization: Bearer $KEY"
+curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: Bearer $KEY"`,
+      ],
+    ],
+    limitsTitle: 'Limits',
+    limits: [
+      'Files up to 20 MiB and 100,000 rows, for up to ten accounts and 366 days.',
+      '120 requests a minute. A 429 answer says when to try again.',
+      'Errors have a stable code and a request ID. Do not read the message text in code.',
+    ],
   },
   privacy: {
     title: 'Privacy and retention',
