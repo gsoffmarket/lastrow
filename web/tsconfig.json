@@ -6,6 +6,8 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "types": ["node"],
+    // Next.js generates files with unused names. Biome checks ours.
+    "noUnusedLocals": false,
     "incremental": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
