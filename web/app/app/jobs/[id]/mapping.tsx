@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { type Column, send, useAction, useApi } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
 import { ScrollArea } from '../../../scroll-area.tsx'
@@ -31,7 +31,14 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
   const [assets, setAssets] = useState<Record<string, string>>({})
   const [owners, setOwners] = useState<Record<string, string>>({})
   const [check, setCheck] = useState<Check>()
+  const [isDirty, setDirty] = useState(false)
   const { isBusy, error, run } = useAction()
+  useEffect(() => {
+    if (!isDirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    addEventListener('beforeunload', warn)
+    return () => removeEventListener('beforeunload', warn)
+  }, [isDirty])
 
   const named = NAMED.flatMap((column) => {
     const name = chosen?.[column]
@@ -39,7 +46,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
   })
   const query = chosen ? `?${new URLSearchParams(named)}` : ''
   const preview = useApi<Preview>(`/v1/jobs/${jobId}/preview${query}`)
-  if (!preview.value) return <ErrorNote message={preview.error} />
+  if (!preview.value) return <ErrorNote message={preview.error} onRetry={preview.load} />
   const { header, rows, labels, tokens, accounts, accountLabels } = preview.value
   const columns = chosen ?? preview.value.columns
   const assetOf = (label: string) => assets[label] ?? (label.toUpperCase() === 'HBAR' ? 'HBAR' : '')
@@ -59,6 +66,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
     run(async () => {
       const body = JSON.stringify(mapping)
       setCheck(await send<Check>(`/v1/jobs/${jobId}/mapping`, { method: 'PUT', body }))
+      setDirty(false)
     })
   }
   const start = () =>
@@ -70,7 +78,10 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
   return (
     <form
       className="space-y-10"
-      onChange={() => setCheck(undefined)}
+      onChange={() => {
+        setCheck(undefined)
+        setDirty(true)
+      }}
       onSubmit={(event) => {
         event.preventDefault()
         validate(new FormData(event.currentTarget))
@@ -110,7 +121,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
         <h2 className="text-xl">{text.columnsTitle}</h2>
         <div className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
           {COLUMNS.map((column) => (
-            <label key={column} className="block space-y-2">
+            <label key={column} className="grid gap-2">
               <span>{text.columns[column]}</span>
               <select
                 className="field"
@@ -132,7 +143,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
           <h2 className="text-xl">{text.accountsTitle}</h2>
           <div className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
             {accountLabels.map((label) => (
-              <label key={label} className="block space-y-2">
+              <label key={label} className="grid gap-2">
                 <span>{label}</span>
                 <select
                   className="field"
@@ -154,7 +165,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
         <p className="mt-2 text-stone">{labels.length > 0 ? text.assetsLead : text.noAssets}</p>
         <div className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
           {labels.map((label) => (
-            <label key={label} className="block space-y-2">
+            <label key={label} className="grid gap-2">
               <span>{label}</span>
               <input
                 className="field tabular-nums"
@@ -178,7 +189,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
       <section>
         <h2 className="text-xl">{text.formatTitle}</h2>
         <div className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-3">
-          <label className="block space-y-2">
+          <label className="grid gap-2">
             <span>{text.timezone}</span>
             <select className="field" name="timezone" defaultValue="UTC">
               <option>UTC</option>
@@ -187,7 +198,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
               ))}
             </select>
           </label>
-          <label className="block space-y-2">
+          <label className="grid gap-2">
             <span>{text.dateOrder}</span>
             <select className="field" name="dateOrder">
               {Object.entries(text.dateOrders).map(([value, name]) => (
@@ -197,7 +208,7 @@ export function MappingForm({ jobId, onStart }: { jobId: string; onStart: () => 
               ))}
             </select>
           </label>
-          <label className="block space-y-2">
+          <label className="grid gap-2">
             <span>{text.decimal}</span>
             <select className="field" name="decimalSeparator">
               {Object.entries(text.decimals).map(([value, name]) => (

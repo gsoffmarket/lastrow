@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { copy } from './copy.ts'
 
 const SHAPES = {
   confirmed: { className: 'text-confirmed', path: 'M3.5 8.5 6.5 11.5 12.5 5' },
@@ -29,6 +30,21 @@ export function Status({ kind, children }: { kind: keyof typeof SHAPES; children
   )
 }
 
-export function ErrorNote({ message }: { message: string | undefined }) {
-  return <div role="alert">{message && <Status kind="blocked">{message}</Status>}</div>
+interface ErrorNoteProps {
+  message: string | undefined
+  /** onRetry offers another try. Pass it only where repeating is safe. */
+  onRetry?: () => void
+}
+
+export function ErrorNote({ message, onRetry }: ErrorNoteProps) {
+  return (
+    <div role="alert">
+      {message && <Status kind="blocked">{message}</Status>}
+      {message && onRetry && (
+        <button type="button" className="button mt-3 block" onClick={onRetry}>
+          {copy.errors.retry}
+        </button>
+      )}
+    </div>
+  )
 }

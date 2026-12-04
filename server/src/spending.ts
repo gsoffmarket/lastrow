@@ -9,7 +9,13 @@ const REQUEST_TIMEOUT_MS = 120_000
 const SIGNATURE_WAIT_MS = 20_000
 
 /** Declined means the agent chose not to buy, or was not allowed to. No money moved. */
-export class Declined extends Error {}
+export class Declined extends Error {
+  readonly code: 'over_budget' | 'not_bought'
+  constructor(message: string, code: Declined['code'] = 'not_bought') {
+    super(message)
+    this.code = code
+  }
+}
 
 /** SellerFailed means a signed payment got no result. The ledger later shows whether it was charged. */
 export class SellerFailed extends Error {}
@@ -47,7 +53,7 @@ export async function buyCompletion(sql: Sql, jobId: string, request: object): P
       where job_id = ${jobId} and status in ('approved', 'signed', 'settled')
     ) <= p.tinybars / 2
     returning id`
-  if (!spend) throw new Declined('the requested evidence costs more than this job allows')
+  if (!spend) throw new Declined('over the budget of the job', 'over_budget')
 
   const deadline = performance.now() + SIGNATURE_WAIT_MS
   let signature: string | null = null

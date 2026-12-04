@@ -197,3 +197,34 @@ test('keeps two accounts apart when they share transactions', async () => {
   const other = await call(`/v1/jobs/${id}/reports/1/corrected-history-${accounts[1]}.csv`)
   expect(await other.text()).not.toContain('2026-11-18 10:00:00')
 })
+
+test('lets a customer find, cancel and erase their work', async () => {
+  const call = await signIn()
+  const scope = `network=mainnet&account=${ACCOUNT}&from=${FROM}&to=${TO}&fileName=Spring%20books.csv`
+  const created = await call(`/v1/jobs?${scope}`, {
+    method: 'POST',
+    headers: { 'content-type': 'text/csv' },
+    body: 'Date,Sent Amount,Sent Currency\n2026-11-18 10:00:00,25,HBAR\n',
+  })
+  const { id } = await read<{ id: string }>(created)
+  const found = async (query: string) =>
+    (await read<{ jobs: object[] }>(call(`/v1/jobs?${query}`))).jobs.length
+  expect(await found('search=spring')).toBe(1)
+  expect(await found('search=%25')).toBe(0)
+  expect(await found('search=spring&status=ready')).toBe(0)
+  expect(await found('since=2099-01-01')).toBe(0)
+
+  expect((await call(`/v1/jobs/${id}/cancel`, { method: 'POST' })).status).toBe(409)
+  await call(`/v1/jobs/${id}/mapping`, {
+    method: 'PUT',
+    body: JSON.stringify({ ...MAPPING, assets: [{ label: 'HBAR', id: 'HBAR' }] }),
+  })
+  await call(`/v1/jobs/${id}/start`, { method: 'POST' })
+  expect((await call(`/v1/jobs/${id}/cancel`, { method: 'POST' })).status).toBe(204)
+  // Long enough for a worker that was already running to finish and try to save.
+  await new Promise((resolve) => setTimeout(resolve, 6000))
+  expect(await read(call(`/v1/jobs/${id}`))).toMatchObject({ status: 'cancelled' })
+
+  expect((await call('/v1/account', { method: 'DELETE' })).status).toBe(204)
+  expect((await call(`/v1/jobs/${id}`)).status).toBe(401)
+})

@@ -1,6 +1,8 @@
 /** copy holds every user-facing string, so wording can change or be translated without touching code. */
 export const copy = {
   name: 'LastRow',
+  hbar: (amount: string) => `${amount} HBAR`,
+  utc: (time: string) => `${time} UTC`,
   skip: 'Skip to content',
   landing: {
     eyebrow: 'Hedera transaction reconciliation',
@@ -240,7 +242,12 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
       running: 'Comparing',
       ready: 'Ready to review',
       failed: 'Stopped',
+      cancelled: 'Cancelled',
     },
+    search: 'File or account',
+    anyStatus: 'Any status',
+    since: 'Uploaded since',
+    noMatch: 'No jobs match these filters.',
   },
   upload: {
     title: 'Upload your transaction history',
@@ -252,6 +259,7 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     from: 'First day (UTC)',
     to: 'Last day (UTC)',
     consent: 'I am authorized to process this file',
+    template: 'Download a template',
     submit: 'Validate file',
   },
   mapping: {
@@ -318,6 +326,24 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
       mismatch: 'We received a different amount, so the repair has not started. Do not pay again.',
     },
   },
+  receipt: {
+    title: 'Repair receipt',
+    payment: 'Customer payment',
+    refund: 'Refund status',
+    confirmed: 'Settlement confirmed',
+    waiting: 'Waiting for settlement',
+    refused: 'Refund refused',
+    link: 'View on HashScan',
+  },
+  settings: {
+    title: 'Settings',
+    data: 'Manage your data',
+    export: 'Download your data',
+    remove: 'Delete your account',
+    removeNote:
+      'This deletes your email address, jobs, files and reports. Payment records are kept, and public ledger entries cannot be erased.',
+    removeConfirm: 'Delete your account and every file in it? This cannot be undone.',
+  },
   keys: {
     title: 'API keys',
     lead: 'Agents use a key to submit repairs and pay for them with x402.',
@@ -332,6 +358,26 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     title: 'Checking your transaction history…',
     note: 'You can close this page. The comparison continues and stays in your jobs.',
     failed: 'The comparison stopped',
+    cancelled: 'This repair was cancelled',
+    cancelledNote: 'If you already paid, the payment is returned to the account that sent it.',
+    cancel: 'Cancel this repair',
+    cancelConfirm:
+      'Cancel this repair? If you already paid, the payment is returned to the account that sent it.',
+    errors: {
+      too_many_transactions:
+        'One account has too many transactions in this period. Start again with a shorter period.',
+      history_unavailable: 'We could not read the full transaction history. Try again later.',
+    },
+    events: {
+      checking: () => 'Checking your transaction history',
+      compared: (events: number, findings: number) =>
+        `Compared ${events} on-chain transactions and found ${findings} differences`,
+      explained_free: (n: number) =>
+        `Explained from free evidence: ${n}. No additional data purchase was necessary.`,
+      explained_bought: (n: number) => `Explained with AI calls the agent bought: ${n}`,
+      over_budget: () => 'The requested evidence costs more than this job allows.',
+      not_bought: () => 'No more evidence could be bought.',
+    },
   },
   review: {
     title: 'Review proposed repairs',
@@ -399,6 +445,8 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
       unknown: 'something else',
     },
     activity: 'What LastRow did',
+    showLocal: 'Show local time',
+    showUtc: 'Show UTC',
     inFile: 'Your file',
     onChain: 'On chain',
     absent: 'No record',
@@ -440,6 +488,7 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     offline: 'We could not reach LastRow. Check your connection and try again.',
     unexpected: 'Something went wrong. Try again.',
     retry: 'Try again',
+    reference: (id: string) => `Reference: ${id}`,
     missingTitle: 'This page could not be found.',
     back: 'Return to your workspace',
   },

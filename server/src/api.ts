@@ -313,6 +313,26 @@ app.delete('/v1/session', async (request, reply) => {
   return reply.clearCookie(SESSION_COOKIE, { path: '/', secure: true }).status(204).send()
 })
 
+app.get('/v1/account', async (request, reply) => {
+  const userId = await sessionUserOf(request)
+  const [user] = await sql`select email, created_at from users where id = ${userId}`
+  const jobs = await sql`
+    select id, network, accounts, starts_at, ends_at, file_name, file_sha256, mapping, status,
+      result, created_at from jobs where user_id = ${userId} order by id`
+  return reply
+    .header('content-disposition', 'attachment; filename="lastrow-account.json"')
+    .send({ ...user, jobs })
+})
+
+app.delete('/v1/account', async (request, reply) => {
+  const userId = await sessionUserOf(request)
+  await sql.begin(async (tx) => {
+    const [user] = await tx`delete from users where id = ${userId} returning email`
+    await tx`delete from sign_in_links where email = ${user?.email}`
+  })
+  return reply.clearCookie(SESSION_COOKIE, { path: '/', secure: true }).status(204).send()
+})
+
 app.get('/v1/keys', async (request) => {
   const userId = await sessionUserOf(request)
   return sql`
@@ -404,13 +424,25 @@ app.post(
 
 app.get(
   '/v1/jobs',
-  { schema: { querystring: z.strictObject({ before: z.uuid().optional() }) } },
+  {
+    schema: {
+      querystring: z.strictObject({
+        before: z.uuid().optional(),
+        search: z.string().max(200).default(''),
+        status: z.string().max(40).default(''),
+        since: z.union([z.literal(''), z.iso.date()]).default(''),
+      }),
+    },
+  },
   async (request) => {
     const userId = await userOf(request)
-    const { before } = request.query
+    const { before, search, status, since } = request.query
     const jobs = await sql`
       select id, network, accounts, starts_at, ends_at, file_name, status, created_at
       from jobs where user_id = ${userId} ${before ? sql`and id < ${before}` : sql``}
+        ${search ? sql`and strpos(lower(file_name || ' ' || array_to_string(accounts, ' ')), ${search.toLowerCase()}) > 0` : sql``}
+        ${status ? sql`and status = ${status}` : sql``}
+        ${since ? sql`and created_at >= ${since}::date` : sql``}
       order by id desc limit 25`
     return { jobs, next: jobs.length === 25 ? jobs.at(-1)?.id : null }
   },
@@ -424,12 +456,14 @@ app.get('/v1/jobs/:id', { schema: { params: jobParams } }, async (request) => {
     select id, network, accounts, starts_at, ends_at, file_name, file_sha256, mapping, status,
       error, result, created_at from jobs where id = ${id}`
   const events = await sql`
-    select id, at, message from job_events where job_id = ${id} order by id desc limit 20`
+    select id, at, code, counts from job_events where job_id = ${id} order by id desc limit 20`
   const reports = await sql`
     select version, min(created_at) as created_at, array_agg(name order by name) as files
     from report_files where job_id = ${id} group by version order by version desc limit 20`
   const [payment] = await sql`
-    select network, pay_to, tinybars, memo, status, transaction_id from payments where job_id = ${id}`
+    select p.network, p.pay_to, p.tinybars, p.memo, p.status, p.transaction_id,
+      s.status as refund, s.transaction_id as refund_id
+    from payments p left join spends s on s.payment_id = p.id where p.job_id = ${id}`
   return { ...job, events, reports, payment: payment ?? null }
 })
 
@@ -572,6 +606,19 @@ app.post(
     return reply.status(202).send()
   },
 )
+
+app.post('/v1/jobs/:id/cancel', { schema: { params: jobParams } }, async (request, reply) => {
+  const { id } = await jobOf(request, request.params.id)
+  // A payment being submitted has to settle first. Money that arrives later is listed for refund.
+  const cancelled = await sql`
+    update jobs set status = 'cancelled', lease_until = null
+    where id = ${id} and status in ('awaiting_payment', 'queued', 'running')
+      and not exists (select 1 from payments where job_id = ${id} and status = 'submitting')`
+  if (cancelled.count === 0) {
+    throw new ApiError(409, 'CONFLICT', 'This repair cannot be cancelled right now.')
+  }
+  return reply.status(204).send()
+})
 
 app.get(
   '/v1/jobs/:id/findings',

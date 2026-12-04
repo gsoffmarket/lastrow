@@ -59,12 +59,13 @@ export async function investigateNext(sql: Sql): Promise<boolean> {
     )
     returning id, network`
   if (!job) return false
-  const say = (message: string) => sql`insert into job_events ${sql({ job_id: job.id, message })}`
+  const say = (code: string, counts: number[] = []) =>
+    sql`insert into job_events ${sql({ job_id: job.id, code, counts })}`
 
   const [explained] = await sql`
     select count(*)::int as count from findings where job_id = ${job.id} and suggestion is not null`
   if (explained?.count > 0) {
-    await say(`Explained from free evidence, with nothing to buy: ${explained?.count}`)
+    await say('explained_free', [explained?.count])
   }
   const cases = await openCases(sql, job)
   for (const item of cases.slice(0, CASES_MAX)) {
@@ -75,14 +76,14 @@ export async function investigateNext(sql: Sql): Promise<boolean> {
         where job_id = ${job.id} and id in ${sql(item.findingIds)}`
     } catch (error) {
       if (!(error instanceof Declined)) throw error
-      await say(`Did not buy more evidence: ${error.message}`)
+      await say(error.code)
       return true
     }
   }
   const bought = await sql`
     select 1 from findings where job_id = ${job.id} and is_unexplained and suggestion is not null`
   if (bought.length > 0) {
-    await say(`Explained with AI calls the agent bought: ${bought.length}`)
+    await say('explained_bought', [bought.length])
   }
   return true
 }
