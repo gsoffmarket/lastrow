@@ -8,7 +8,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import { x402Client, x402HTTPClient } from '@x402/core/client'
-import { createClientHederaSigner, PrivateKey } from '@x402/hedera'
+import { createClientHederaSigner, HBAR_ASSET_ID, PrivateKey } from '@x402/hedera'
 import { ExactHederaScheme } from '@x402/hedera/exact/client'
 
 const required = (name: string) => {
@@ -61,12 +61,17 @@ if (quote.status === 402) {
   const key = PrivateKey.fromStringECDSA(required('HEDERA_PRIVATE_KEY'))
   const network = process.env.HEDERA_NETWORK === 'mainnet' ? 'hedera:mainnet' : 'hedera:testnet'
   const signer = createClientHederaSigner(required('HEDERA_ACCOUNT_ID'), key, { network })
-  const client = new x402HTTPClient(
-    new x402Client().register(network, new ExactHederaScheme(signer)),
-  )
+  // The client refuses to sign for more than this, whatever price the server asks.
+  const budget = {
+    network,
+    asset: HBAR_ASSET_ID,
+    maxAmountPerPayment: required('MAX_TINYBARS'),
+  } as const
+  const wallet = new x402Client()
+    .register(network, new ExactHederaScheme(signer))
+    .setSpendControls({ allowedAssets: [budget] })
+  const client = new x402HTTPClient(wallet)
   const terms = client.getPaymentRequiredResponse((name) => quote.headers.get(name))
-  const price = BigInt(terms.accepts[0]?.amount ?? 0)
-  if (price > BigInt(required('MAX_TINYBARS'))) throw new Error(`${price} tinybars is over budget`)
   const payment = await client.createPaymentPayload(terms)
   await call(`/v1/jobs/${id}/start`, {
     method: 'POST',
