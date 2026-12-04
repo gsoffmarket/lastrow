@@ -58,10 +58,10 @@ flowchart LR
 
 Each command reads public mainnet history and needs no account or key.
 
-| Account and period   | Events | HBAR balance         | Command, run in `server/`                                                |
-| -------------------- | ------ | -------------------- | ------------------------------------------------------------------------ |
-| 0.0.1875836, 88 days | 20     | Exact to the tinybar | `node examples/prove.ts 0.0.10571514 2026-10-01 2026-12-01`              |
-| 0.0.9723319, 3 hours | 11,342 | Exact to the tinybar | `node examples/prove.ts 0.0.9723319 2026-11-28T00:00Z 2026-11-28T03:00Z` |
+| Account and period    | Events | HBAR balance         | Command, run in `server/`                                                |
+| --------------------- | ------ | -------------------- | ------------------------------------------------------------------------ |
+| 0.0.10571514, 61 days | 13     | Exact to the tinybar | `node examples/prove.ts 0.0.10571514 2026-10-01 2026-12-01`              |
+| 0.0.9723319, 3 hours  | 11,342 | Exact to the tinybar | `node examples/prove.ts 0.0.9723319 2026-11-28T00:00Z 2026-11-28T03:00Z` |
 
 `pnpm test:integration` removes and repeats rows in a real account's export and checks that the repaired file matches the complete one.
 
