@@ -4,7 +4,7 @@
  *
  *   node examples/agent.ts history.csv 0.0.1234 2026-10-01 2026-11-01
  *
- * It needs LASTROW_URL, LASTROW_KEY, HEDERA_ACCOUNT_ID, HEDERA_PRIVATE_KEY and MAX_TINYBARS.
+ * It needs LASTROW_URL, LASTROW_KEY, HEDERA_ACCOUNT_ID, HEDERA_PRIVATE_KEY (ECDSA) and MAX_TINYBARS.
  */
 import { readFile } from 'node:fs/promises'
 import { x402Client, x402HTTPClient } from '@x402/core/client'
@@ -58,7 +58,7 @@ await call(`/v1/jobs/${id}/mapping`, {
 
 const quote = await call(`/v1/jobs/${id}/start`, { method: 'POST' })
 if (quote.status === 402) {
-  const key = PrivateKey.fromString(required('HEDERA_PRIVATE_KEY'))
+  const key = PrivateKey.fromStringECDSA(required('HEDERA_PRIVATE_KEY'))
   const network = process.env.HEDERA_NETWORK === 'mainnet' ? 'hedera:mainnet' : 'hedera:testnet'
   const signer = createClientHederaSigner(required('HEDERA_ACCOUNT_ID'), key, { network })
   const client = new x402HTTPClient(
