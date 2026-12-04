@@ -14,6 +14,7 @@ function read(lines: string[], overrides: Partial<Mapping> = {}) {
     decimalSeparator: '.',
     feeIncluded: false,
     assets: [{ label: 'HBAR', id: HBAR, decimals: 8 }],
+    accounts: [{ label: '', id: '0.0.1001' }],
     ...overrides,
   })
 }
@@ -52,6 +53,20 @@ test('converts local time and rejects an hour that daylight saving repeats', () 
   )
   expect(rows.map((row) => row.atSeconds)).toEqual([Date.UTC(2026, 6, 1, 16) / 1000])
   expect(invalid.map((row) => row.error)).toEqual(['ambiguous_date', 'ambiguous_date'])
+})
+
+test('reads the account of each row and keeps rows that name an unknown one', () => {
+  const table = readTable(
+    Buffer.from(`Wallet,${HEADER}\nMain,2026-02-01,1,HBAR,,,,\nOld,2026-02-01,1,HBAR,,,,`),
+  )
+  const { rows, invalid } = readStatement(table, {
+    ...{ columns: detectColumns(table.header), timezone: 'UTC', dateOrder: 'ymd' },
+    ...{ decimalSeparator: '.', feeIncluded: false },
+    assets: [{ label: 'HBAR', id: HBAR, decimals: 8 }],
+    accounts: [{ label: 'Main', id: '0.0.7' }],
+  })
+  expect(rows.map((row) => row.account)).toEqual(['0.0.7'])
+  expect(invalid).toMatchObject([{ number: 3, error: 'unmapped_account' }])
 })
 
 test('takes an included fee out of the sent amount', () => {

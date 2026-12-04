@@ -47,7 +47,7 @@ flowchart LR
 
 | Area           | Capability                                                                                           |
 | -------------- | ---------------------------------------------------------------------------------------------------- |
-| Import         | Koinly column names detected, any other CSV mapped by hand, with timezone and token choice           |
+| Import         | Koinly column names detected, any other CSV mapped by hand, for up to ten accounts at once           |
 | Reconciliation | Missing, repeated, conflicting and off-chain records, with fees, rewards and proven trades separated |
 | Evidence       | Every change links to its transaction, and raw ledger responses are stored with checksums            |
 | Export         | Corrected CSV, change report, unresolved records and an evidence manifest, versioned                 |

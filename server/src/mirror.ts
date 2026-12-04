@@ -235,3 +235,10 @@ export function parseBalance(body: string): { tinybars: bigint; timestamp: strin
   const { balance } = accountBalance.parse(parseJson(body))
   return { tinybars: balance.balance, timestamp: balance.timestamp }
 }
+
+/** parseCreated returns when an account was created, in seconds. */
+export function parseCreated(body: string): number {
+  return Number(
+    z.object({ created_timestamp: z.string() }).parse(JSON.parse(body)).created_timestamp,
+  )
+}

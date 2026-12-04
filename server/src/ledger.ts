@@ -9,10 +9,11 @@ import {
   explain,
   type Meaning,
 } from '@lastrow/core/chain'
-import { type Finding, type Reconciliation, reconcile } from '@lastrow/core/reconcile'
+import { type Finding, type Reconciliation, reconcile, type Scope } from '@lastrow/core/reconcile'
 import {
   type Asset,
   type Mapping,
+  type Row,
   readStatement,
   readTable,
   type Statement,
@@ -21,6 +22,7 @@ import {
   fetchMirror,
   MirrorError,
   type Network,
+  parseCreated,
   parseLogTopics,
   parseSnapshot,
   parseToken,
@@ -30,7 +32,7 @@ import {
 } from './mirror.ts'
 import type { Sql } from './postgres.ts'
 
-/** TRANSACTIONS_MAX bounds the memory and Mirror Node load of one job. */
+/** TRANSACTIONS_MAX bounds the memory and Mirror Node load of one account. */
 export const TRANSACTIONS_MAX = 50_000
 const PAGE_SIZE = 100
 const TOKENS_MAX = 100
@@ -39,7 +41,7 @@ const EXPLAINED_MAX = 500
 export interface Job {
   id: string
   network: Network
-  account_id: string
+  accounts: string[]
   starts_at: Date
   ends_at: Date
   file: Uint8Array
@@ -83,6 +85,7 @@ export function storedReader(sql: Sql, job: Job): Read {
 }
 
 export interface Balance {
+  account: string
   asset: string
   label: string
   inFile: string
@@ -93,13 +96,22 @@ export interface Balance {
   isProven: boolean | null
 }
 
+/** AccountLedger is one account's exact history, with the checks that show how complete it is. */
+interface AccountLedger {
+  account: string
+  events: ChainEvent[]
+  opening: Snapshot | null
+  closing: Snapshot | null
+  isProven: Map<string, boolean>
+  isHistoryComplete: boolean
+}
+
 export interface Ledger {
   statement: Statement
   events: ChainEvent[]
   reconciliation: Reconciliation
   balances: Balance[]
   isHistoryComplete: boolean
-  snapshots: { opening: string | null; closing: string | null }
   tokens: Map<string, Token>
   /** meanings covers every unclear finding. Null marks the ones that free evidence cannot explain. */
   meanings: Map<string, Meaning | null>
@@ -108,56 +120,88 @@ export interface Ledger {
 /** buildLedger derives everything a job knows from its file and its evidence. */
 export async function buildLedger(job: Job, read: Read): Promise<Ledger> {
   const statement = readStatement(readTable(job.file), job.mapping)
-  const from = seconds(job.starts_at)
-  const to = seconds(job.ends_at)
-  const balancesAt = (time: number) =>
-    read(`/api/v1/balances?account.id=${job.account_id}&timestamp=lte:${time}`).then(parseSnapshot)
-  const opening = await balancesAt(from)
-  const closing = await balancesAt(to)
+  const scope = { fromSeconds: seconds(job.starts_at), toSeconds: seconds(job.ends_at) }
+  const assets = new Set(job.mapping.assets.map((asset) => asset.id))
+  const reconciliation: Reconciliation = { matchedRows: [], outOfScopeRows: [], findings: [] }
+  const accounts: AccountLedger[] = []
+  for (const account of job.accounts) {
+    const ledger = await readAccount(account, scope, read)
+    const rows = statement.rows.filter((row) => row.account === account)
+    const result = reconcile({ ...ledger, rows, scope, assets })
+    reconciliation.matchedRows.push(...result.matchedRows)
+    reconciliation.outOfScopeRows.push(...result.outOfScopeRows)
+    reconciliation.findings.push(...result.findings)
+    accounts.push(ledger)
+  }
 
-  const events = await readEvents(job, read, opening?.timestamp ?? `${from - 1}.999999999`, to)
-  const isProven = proveBalances(events, opening, closing)
-  const isHistoryComplete = isProven.size > 0 && [...isProven.values()].every(Boolean)
-  const reconciliation = reconcile({
-    events,
-    rows: statement.rows,
-    scope: { fromSeconds: from, toSeconds: to },
-    assets: new Set(job.mapping.assets.map((asset) => asset.id)),
-    isHistoryComplete,
-  })
-
+  const events = accounts.flatMap((account) => account.events)
   const meanings = await explainFindings(events, reconciliation.findings, read)
-
   const tokens = await readTokens(events, reconciliation.findings, job.mapping.assets, read)
   const outOfScope = new Set(reconciliation.outOfScopeRows)
-  const inFile = sumDeltas(
-    statement.rows.filter((row) => !outOfScope.has(row.number)).map(entryDelta),
-  )
-  const inScope = events.filter((event) => Number(event.consensusTimestamp) >= from)
+  const counted = statement.rows.filter((row) => !outOfScope.has(row.number))
+  const balances = accounts.flatMap((ledger) => {
+    const rows = counted.filter((row) => row.account === ledger.account)
+    return compareBalances(ledger, rows, scope.fromSeconds, (asset) =>
+      describe(asset, job.mapping.assets, tokens),
+    )
+  })
+  const isHistoryComplete = accounts.every((account) => account.isHistoryComplete)
+  return { statement, events, reconciliation, balances, isHistoryComplete, tokens, meanings }
+}
+
+async function readAccount(account: string, scope: Scope, read: Read): Promise<AccountLedger> {
+  const { fromSeconds, toSeconds } = scope
+  const balancesAt = (time: number) =>
+    read(`/api/v1/balances?account.id=${account}&timestamp=lte:${time}`).then(parseSnapshot)
+  const start = `${fromSeconds - 1}.999999999`
+  const opening = (await balancesAt(fromSeconds)) ?? (await newAccountBalance(account, start, read))
+  const closing = await balancesAt(toSeconds)
+  const after = opening?.timestamp ?? start
+  const events = await readEvents(account, read, after, toSeconds)
+  const isProven = proveBalances(events, opening, closing)
+  const isHistoryComplete = isProven.size > 0 && [...isProven.values()].every(Boolean)
+  return { account, events, opening, closing, isProven, isHistoryComplete }
+}
+
+/** newAccountBalance is zero for an account that did not exist yet, and unknown for any other. */
+async function newAccountBalance(
+  account: string,
+  timestamp: string,
+  read: Read,
+): Promise<Snapshot | null> {
+  const created = parseCreated(await read(`/api/v1/accounts/${account}?transactions=false`))
+  if (created <= Number(timestamp)) return null
+  return { timestamp, balances: new Map([[HBAR, 0n]]), isEveryToken: true }
+}
+
+function compareBalances(
+  ledger: AccountLedger,
+  rows: Row[],
+  fromSeconds: number,
+  describeAsset: (asset: string) => { symbol: string; decimals: number },
+): Balance[] {
+  const inFile = sumDeltas(rows.map(entryDelta))
+  const inScope = ledger.events.filter((event) => Number(event.consensusTimestamp) >= fromSeconds)
   const onChain = sumDeltas(inScope.map((event) => event.delta))
-  const balances = [...new Set([...inFile.keys(), ...onChain.keys()])].sort().map((asset) => {
-    const { symbol, decimals } = describe(asset, job.mapping.assets, tokens)
+  return [...new Set([...inFile.keys(), ...onChain.keys()])].sort().map((asset) => {
+    const { symbol, decimals } = describeAsset(asset)
     const format = (units: bigint | undefined) =>
       units === undefined ? null : formatUnits(units, decimals)
     return {
+      account: ledger.account,
       asset,
       label: symbol,
       inFile: formatUnits(inFile.get(asset) ?? 0n, decimals),
       onChain: formatUnits(onChain.get(asset) ?? 0n, decimals),
-      opening: format(opening?.balances.get(asset)),
-      closing: format(closing?.balances.get(asset)),
-      isProven: isProven.get(asset) ?? null,
+      opening: format(ledger.opening?.balances.get(asset)),
+      closing: format(ledger.closing?.balances.get(asset)),
+      isProven: ledger.isProven.get(asset) ?? null,
     }
   })
-  const snapshots = { opening: opening?.timestamp ?? null, closing: closing?.timestamp ?? null }
-  return {
-    ...{ statement, events, reconciliation, balances },
-    ...{ isHistoryComplete, snapshots, tokens, meanings },
-  }
 }
 
 async function readEvents(
-  job: Job,
+  account: string,
   read: Read,
   after: string,
   before: number,
@@ -165,13 +209,13 @@ async function readEvents(
   const records: ChainRecord[] = []
   let previous = after
   let path: string | null =
-    `/api/v1/transactions?account.id=${job.account_id}&timestamp=gt:${after}` +
+    `/api/v1/transactions?account.id=${account}&timestamp=gt:${after}` +
     `&timestamp=lt:${before}&order=asc&limit=${PAGE_SIZE}`
   while (path !== null) {
     const page = parseTransactions(await read(path))
     if (records.length + page.records.length > TRANSACTIONS_MAX) {
       throw new JobError(
-        `This period has more than ${TRANSACTIONS_MAX} transactions. Choose a shorter period.`,
+        `Account ${account} has more than ${TRANSACTIONS_MAX} transactions in this period. Choose a shorter one.`,
       )
     }
     for (const record of page.records) {
@@ -183,7 +227,7 @@ async function readEvents(
     }
     path = page.next
   }
-  return decodeAll(records, job.account_id)
+  return decodeAll(records, account)
 }
 
 /**
@@ -216,7 +260,7 @@ function proveBalances(
  * proven trade becomes an exact repair if the file can express it.
  */
 async function explainFindings(events: ChainEvent[], findings: Finding[], read: Read) {
-  const eventAt = new Map(events.map((event) => [event.consensusTimestamp, event]))
+  const eventAt = new Map(events.map((event) => [event.id, event]))
   const meanings = new Map<string, Meaning | null>()
   for (const finding of findings) {
     const event = eventAt.get(finding.events[0] ?? '')
@@ -249,7 +293,7 @@ async function readTokens(
   const known = new Set([HBAR, ...assets.map((asset) => asset.id)])
   const ids = new Set(
     events
-      .filter((event) => cited.has(event.consensusTimestamp))
+      .filter((event) => cited.has(event.id))
       .flatMap((event) => [...event.delta.keys()])
       .filter((id) => !known.has(id)),
   )
@@ -293,7 +337,7 @@ export type FindingDetail = Finding & {
 /** detailFindings attaches the exact file rows and chain events that each finding compares. */
 export function detailFindings(job: Job, ledger: Ledger): FindingDetail[] {
   const rows = new Map(ledger.statement.rows.map((row) => [row.number, row]))
-  const events = new Map(ledger.events.map((event) => [event.consensusTimestamp, event]))
+  const events = new Map(ledger.events.map((event) => [event.id, event]))
   const amount = (value: Entry['sent']) => {
     if (!value) return null
     const { symbol, decimals } = describe(value.asset, job.mapping.assets, ledger.tokens)
@@ -321,7 +365,7 @@ export function detailFindings(job: Job, ledger: Ledger): FindingDetail[] {
       return line(movement, at, event.consensusTimestamp, note)
     })
   }
-  const cited = (finding: Finding) => finding.events.flatMap((time) => events.get(time) ?? [])
+  const cited = (finding: Finding) => finding.events.flatMap((id) => events.get(id) ?? [])
   return ledger.reconciliation.findings.map((finding) => ({
     ...finding,
     transactionIds: cited(finding).map((event) => event.transactionId),

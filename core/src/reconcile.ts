@@ -1,5 +1,5 @@
 /**
- * Reconciliation compares an accounting file with what the chain did to one account.
+ * Reconciliation compares the rows for one account with what the chain did to it.
  *
  * Matching runs from strongest evidence to weakest: a shared transaction reference, then a unique
  * pair with the same exact movement at nearly the same time. Whatever is left becomes a finding.
@@ -125,9 +125,9 @@ export function reconcile(input: Input): Reconciliation {
   ) => {
     for (const event of evidence) claimed.add(event)
     const rowNumbers = rows.map((row) => row.number).sort((a, b) => a - b)
-    const timestamps = evidence.map((event) => event.consensusTimestamp).sort()
-    const id = `${type}:${rowNumbers.join(',')}:${timestamps.join(',')}`
-    const finding = { id, type, reason, rows: rowNumbers, events: timestamps }
+    const eventIds = evidence.map((event) => event.id).sort()
+    const id = `${type}:${rowNumbers.join(',')}:${eventIds.join(',')}`
+    const finding = { id, type, reason, rows: rowNumbers, events: eventIds }
     findings.push({ ...finding, correction, automatic })
   }
 
@@ -136,7 +136,7 @@ export function reconcile(input: Input): Reconciliation {
     if (!canWrite) return null
     return {
       removeRows: rows.map((row) => row.number),
-      addEvents: evidence.map((event) => event.consensusTimestamp),
+      addEvents: evidence.map((event) => event.id),
     }
   }
 

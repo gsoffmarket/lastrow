@@ -32,6 +32,9 @@ export interface Entry {
 
 /** ChainEvent is what one whole transaction did to one account. */
 export interface ChainEvent {
+  /** id names the account too, because one transaction can touch several of a customer's accounts. */
+  id: string
+  account: string
   consensusTimestamp: string
   transactionId: string
   hash: string
@@ -101,6 +104,7 @@ function decode(records: [ChainRecord, ...ChainRecord[]], account: string): Chai
   const principal: Delta | null = fee === null ? null : new Map(delta)
   if (principal && fee !== null) addToDelta(principal, HBAR, fee - reward)
   const event = {
+    ...{ id: `${account}@${consensusTimestamp}`, account },
     ...{ consensusTimestamp, transactionId, hash, name, result },
     ...{ delta, principal, movedNft },
   }

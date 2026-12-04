@@ -43,6 +43,7 @@ export function exportRows(events: ChainEvent[], withReferences: boolean): Row[]
     .flatMap((e) =>
       (e.entries ?? []).map((entry) => ({
         ...entry,
+        account: e.account,
         atSeconds: Number(e.consensusTimestamp.split('.')[0]),
         txRef: withReferences ? e.transactionId : '',
         description: '',

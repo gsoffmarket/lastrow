@@ -13,11 +13,11 @@ import {
 import {
   COLUMNS,
   detectColumns,
-  labelsIn,
   MAX_FILE_BYTES,
   readStatement,
   readTable,
   StatementError,
+  valuesIn,
 } from '@lastrow/core/statement'
 import { encodePaymentRequiredHeader, encodePaymentResponseHeader } from '@x402/core/http'
 import Fastify, { type FastifyRequest } from 'fastify'
@@ -44,6 +44,7 @@ import { connect, migrate } from './postgres.ts'
 
 const SESSION_COOKIE = '__Host-session'
 const PERIOD_DAYS_MAX = 366
+const ACCOUNTS_MAX = 10
 const PAGE_SIZE_MAX = 100
 // The Mirror Node trails consensus by seconds, so a period must end safely in the past.
 const SETTLE_MS = 5 * 60_000
@@ -133,7 +134,7 @@ async function sessionUserOf(request: FastifyRequest): Promise<string> {
 async function jobOf(request: FastifyRequest, id: string) {
   const userId = await userOf(request)
   const [job] = await sql<(Job & { status: string })[]>`
-    select id, network, account_id, starts_at, ends_at, file, mapping, status
+    select id, network, accounts, starts_at, ends_at, file, mapping, status
     from jobs where id = ${id} and user_id = ${userId}`
   if (!job) throw notFound()
   return job
@@ -248,7 +249,12 @@ app.post(
       consumes: ['text/csv'],
       querystring: z.strictObject({
         network: z.enum(['mainnet', 'testnet']),
-        account: z.string().regex(/^(0\.0\.\d{1,12}|0x[0-9a-fA-F]{40})$/),
+        account: z
+          .string()
+          .max(500)
+          .transform((list) => [...new Set(list.split(',').map((account) => account.trim()))])
+          .pipe(z.array(z.string().regex(/^(0\.0\.\d{1,12}|0x[0-9a-fA-F]{40})$/)).max(ACCOUNTS_MAX))
+          .describe('One to ten account IDs or EVM addresses, separated by commas'),
         from: z.iso.datetime(),
         to: z.iso.datetime(),
         fileName: z.string().min(1).max(200),
@@ -275,17 +281,21 @@ app.post(
       if (error instanceof StatementError) throw new ApiError(422, 'INVALID_CSV', error.message)
       throw error
     }
-    const accountId = await fetchMirror(network, `/api/v1/accounts/${account}?transactions=false`)
-      .then(parseAccountId)
-      .catch((error) => {
-        if (!(error instanceof MirrorError) || error.status >= 500) throw error
-        throw new ApiError(422, 'UNKNOWN_ACCOUNT', `Hedera ${network} has no account ${account}.`)
-      })
+    const accounts = await Promise.all(
+      account.map((id) =>
+        fetchMirror(network, `/api/v1/accounts/${id}?transactions=false`)
+          .then(parseAccountId)
+          .catch((error) => {
+            if (!(error instanceof MirrorError) || error.status >= 500) throw error
+            throw new ApiError(422, 'UNKNOWN_ACCOUNT', `Hedera ${network} has no account ${id}.`)
+          }),
+      ),
+    )
     const [job] = await sql`
       insert into jobs ${sql({
         user_id: userId,
         network,
-        account_id: accountId,
+        accounts: [...new Set(accounts)],
         starts_at: from,
         ends_at: to,
         file_name: fileName,
@@ -303,7 +313,7 @@ app.get(
     const userId = await userOf(request)
     const { before } = request.query
     const jobs = await sql`
-      select id, network, account_id, starts_at, ends_at, file_name, status, created_at
+      select id, network, accounts, starts_at, ends_at, file_name, status, created_at
       from jobs where user_id = ${userId} ${before ? sql`and id < ${before}` : sql``}
       order by id desc limit 25`
     return { jobs, next: jobs.length === 25 ? jobs.at(-1)?.id : null }
@@ -315,7 +325,7 @@ const jobParams = z.strictObject({ id: z.uuid() })
 app.get('/v1/jobs/:id', { schema: { params: jobParams } }, async (request) => {
   const { id } = await jobOf(request, request.params.id)
   const [job] = await sql`
-    select id, network, account_id, starts_at, ends_at, file_name, file_sha256, mapping, status,
+    select id, network, accounts, starts_at, ends_at, file_name, file_sha256, mapping, status,
       error, result, created_at from jobs where id = ${id}`
   const events = await sql`
     select id, at, message from job_events where job_id = ${id} order by id desc limit 20`
@@ -333,25 +343,32 @@ app.delete('/v1/jobs/:id', { schema: { params: jobParams } }, async (request, re
   return reply.status(204).send()
 })
 
-const currencyColumns = z.strictObject({
+const namedColumns = z.strictObject({
   sentCurrency: z.string().max(200).optional(),
   receivedCurrency: z.string().max(200).optional(),
   feeCurrency: z.string().max(200).optional(),
+  account: z.string().max(200).optional(),
 })
-const previewSchema = { params: jobParams, querystring: currencyColumns }
+const previewSchema = { params: jobParams, querystring: namedColumns }
 
 app.get('/v1/jobs/:id/preview', { schema: previewSchema }, async (request) => {
   const job = await jobOf(request, request.params.id)
   const table = readTable(job.file)
   const columns = { ...detectColumns(table.header), ...request.query }
-  const path = `/api/v1/tokens?account.id=${job.account_id}&limit=${PAGE_SIZE_MAX}`
+  const tokens = await Promise.all(
+    job.accounts.map((account) =>
+      fetchMirror(job.network, `/api/v1/tokens?account.id=${account}&limit=${PAGE_SIZE_MAX}`),
+    ),
+  )
   return {
     header: table.header,
     rowCount: table.records.length,
     rows: table.records.slice(0, 5),
     columns,
-    labels: labelsIn(table, columns),
-    tokens: parseTokens(await fetchMirror(job.network, path)),
+    labels: valuesIn(table, [columns.sentCurrency, columns.receivedCurrency, columns.feeCurrency]),
+    tokens: [...new Map(tokens.flatMap(parseTokens).map((token) => [token.id, token])).values()],
+    accounts: job.accounts,
+    accountLabels: valuesIn(table, [columns.account]).slice(0, PAGE_SIZE_MAX),
   }
 })
 
@@ -375,6 +392,10 @@ const mappingBody = z.strictObject({
       }),
     )
     .max(100),
+  accounts: z
+    .array(z.strictObject({ label: z.string().max(200), id: z.string().max(40) }))
+    .max(PAGE_SIZE_MAX)
+    .default([]),
 })
 
 app.put(
@@ -393,7 +414,21 @@ app.put(
         return { label, id, decimals: token.decimals }
       }),
     )
-    const mapping = { ...request.body, assets }
+    const isNamed = Boolean(request.body.columns.account)
+    if (!isNamed && job.accounts.length > 1) {
+      throw new ApiError(422, 'MAPPING_REQUIRED', 'Choose the column that names the account.')
+    }
+    const accounts = isNamed
+      ? request.body.accounts
+      : [{ label: '', id: job.accounts[0] as string }]
+    if (accounts.some(({ id }) => !job.accounts.includes(id))) {
+      throw new ApiError(
+        422,
+        'UNKNOWN_ACCOUNT',
+        'Match each name to one of the accounts of this job.',
+      )
+    }
+    const mapping = { ...request.body, assets, accounts }
     const { rows, invalid } = readStatement(readTable(job.file), mapping)
     await sql`update jobs set mapping = ${sql.json(mapping)} where id = ${job.id} and status = 'draft'`
     return { readableRows: rows.length, invalidRows: invalid.length, invalid: invalid.slice(0, 20) }
@@ -509,18 +544,16 @@ app.post('/v1/jobs/:id/reports', { schema: { params: jobParams } }, async (reque
   const evidence = await sql`
     select path, sha256, fetched_at from evidence where job_id = ${job.id} order by fetched_at, path`
 
-  const { network, account_id, starts_at, ends_at, mapping } = job
+  const { network, accounts, starts_at, ends_at, mapping } = job
   const files: Record<string, string> = {
-    'corrected-history.csv': koinlyCsv(repair.lines, mapping.assets),
     'changes.csv': changesCsv(repair.applied),
     'unresolved.csv': unresolvedCsv(repair.unresolved, ledger.statement.invalid),
     'evidence.json': JSON.stringify(
       {
-        scope: { network, account: account_id, from: starts_at, to: ends_at },
+        scope: { network, accounts, from: starts_at, to: ends_at },
         originalFileSha256: sha256(job.file),
         mapping,
         isHistoryComplete: ledger.isHistoryComplete,
-        snapshots: ledger.snapshots,
         balances: ledger.balances,
         decisions: Object.fromEntries(decisions),
         sources: evidence,
@@ -528,6 +561,12 @@ app.post('/v1/jobs/:id/reports', { schema: { params: jobParams } }, async (reque
       null,
       2,
     ),
+  }
+  // Koinly imports one wallet at a time, so each account gets a file of its own.
+  for (const account of accounts) {
+    const name = accounts.length === 1 ? 'corrected-history' : `corrected-history-${account}`
+    const lines = repair.lines.filter((line) => line.account === account)
+    files[`${name}.csv`] = koinlyCsv(lines, mapping.assets)
   }
   const checksums = Object.entries(files).map(([name, content]) => `${sha256(content)}  ${name}\n`)
   files.SHA256SUMS = checksums.join('')

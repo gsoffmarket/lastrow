@@ -82,11 +82,11 @@ async function completeExport(): Promise<Line[]> {
   const job: Job = {
     id: '',
     network: 'mainnet',
-    account_id: ACCOUNT,
+    accounts: [ACCOUNT],
     starts_at: new Date(FROM),
     ends_at: new Date(TO),
     file: Buffer.from('Date,TxHash\n'),
-    mapping: { ...MAPPING, assets: [HBAR_ASSET] },
+    mapping: { ...MAPPING, assets: [HBAR_ASSET], accounts: [] },
   }
   const { events } = await buildLedger(job, (path) => fetchMirror('mainnet', path))
   return events
@@ -94,6 +94,7 @@ async function completeExport(): Promise<Line[]> {
     .flatMap((event) =>
       (event.entries ?? []).map((entry) => ({
         ...entry,
+        account: ACCOUNT,
         tag: '',
         atSeconds: Math.floor(Number(event.consensusTimestamp)),
         txRef: event.transactionId,
@@ -155,4 +156,44 @@ test('repairs a real account history with rows removed and repeated', async () =
     expect((await stranger(`/v1/jobs/${id}${path}`)).status).toBe(404)
   }
   expect((await fetch(`${API}/v1/jobs/${id}`)).status).toBe(401)
+})
+
+test('keeps two accounts apart when they share transactions', async () => {
+  // The second account is paid in transactions whose fees the first one pays.
+  const accounts = [ACCOUNT, '0.0.10963430']
+  const call = await signIn()
+  const scope = `network=mainnet&account=${accounts}&from=${FROM}&to=${TO}&fileName=wallets.csv`
+  const created = await call(`/v1/jobs?${scope}`, {
+    method: 'POST',
+    headers: { 'content-type': 'text/csv' },
+    body: 'Date,Wallet,Sent Amount,Sent Currency\n2026-11-18 10:00:00,Fees,25,HBAR\n',
+  })
+  const { id } = await read<{ id: string }>(created)
+  const columns = { date: 'Date', sentAmount: 'Sent Amount', sentCurrency: 'Sent Currency' }
+  const map = (mapping: object) =>
+    call(`/v1/jobs/${id}/mapping`, {
+      method: 'PUT',
+      body: JSON.stringify({ ...MAPPING, assets: [{ label: 'HBAR', id: 'HBAR' }], ...mapping }),
+    })
+  expect((await map({ columns })).status).toBe(422)
+  const names = [{ label: 'Fees', id: ACCOUNT }]
+  expect((await map({ columns: { ...columns, account: 'Wallet' }, accounts: names })).status).toBe(
+    200,
+  )
+  await call(`/v1/jobs/${id}/start`, { method: 'POST' })
+  const job = await poll(async () => {
+    const current = await read<{
+      status: string
+      result: { balances: { account: string; asset: string; isProven: boolean }[] }
+    }>(call(`/v1/jobs/${id}`))
+    return current.status === 'ready' ? current : undefined
+  })
+  const proven = job.result.balances.filter((balance) => balance.isProven)
+  expect(new Set(proven.map((balance) => balance.account))).toEqual(new Set(accounts))
+
+  await call(`/v1/jobs/${id}/reports`, { method: 'POST' })
+  const own = await call(`/v1/jobs/${id}/reports/1/corrected-history-${ACCOUNT}.csv`)
+  expect(await own.text()).toContain('2026-11-18 10:00:00,25,HBAR')
+  const other = await call(`/v1/jobs/${id}/reports/1/corrected-history-${accounts[1]}.csv`)
+  expect(await other.text()).not.toContain('2026-11-18 10:00:00')
 })

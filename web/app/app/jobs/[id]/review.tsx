@@ -151,11 +151,13 @@ export function Review({ job, onReport }: { job: Job; onReport: () => void }) {
 
 function Balances({ job }: { job: Job }) {
   const names = text.balances
+  const hasSeveral = job.accounts.length > 1
   return (
     <div className="panel overflow-x-auto">
       <table className="w-full min-w-[720px]">
         <thead>
           <tr>
+            {hasSeveral && <th>{names.account}</th>}
             <th>{names.asset}</th>
             <th className="text-right!">{names.inFile}</th>
             <th className="text-right!">{names.onChain}</th>
@@ -165,7 +167,8 @@ function Balances({ job }: { job: Job }) {
         </thead>
         <tbody className="tabular-nums">
           {job.result?.balances.map((balance) => (
-            <tr key={balance.asset}>
+            <tr key={`${balance.account} ${balance.asset}`}>
+              {hasSeveral && <td>{balance.account}</td>}
               <td>{balance.label}</td>
               <td
                 className={`text-right ${balance.inFile === balance.onChain ? '' : 'text-exception'}`}
@@ -287,6 +290,13 @@ function Side({
   )
 }
 
+function fileLabel(name: string): string {
+  const corrected = /^corrected-history-?(.*)\.csv$/.exec(name)
+  return corrected
+    ? copy.report.corrected(corrected[1] ?? '')
+    : copy.report.files[name as keyof typeof copy.report.files]
+}
+
 function Reports({ job }: { job: Job }) {
   if (job.reports.length === 0) return null
   return (
@@ -304,7 +314,7 @@ function Reports({ job }: { job: Job }) {
                   href={`/v1/jobs/${job.id}/reports/${report.version}/${name}`}
                   download={name}
                 >
-                  {copy.report.files[name]}
+                  {fileLabel(name)}
                 </a>
               </li>
             ))}

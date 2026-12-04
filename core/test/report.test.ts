@@ -22,8 +22,8 @@ test('a replaced row keeps the description the customer wrote', () => {
     type: 'fee_conflict' as const,
     reason: 'values_differ_from_chain' as const,
     rows: [2],
-    events: [chain.consensusTimestamp],
-    correction: { removeRows: [2], addEvents: [chain.consensusTimestamp] },
+    events: [chain.id],
+    correction: { removeRows: [2], addEvents: [chain.id] },
     automatic: false,
   }
   expect(applyCorrections(rows, [chain], [finding], new Map()).unresolved).toEqual([finding])
