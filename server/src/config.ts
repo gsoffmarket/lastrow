@@ -29,6 +29,8 @@ const schema = z.object({
   SMTP_URL: z.url(),
   MAIL_FROM: z.string().min(3),
   PORT: z.coerce.number().int().default(4000),
+  /** PROXY_SECRET proves that a request came through the website when it runs on another server. */
+  PROXY_SECRET: z.string().min(32).optional(),
 })
 
 /** config is the validated environment. A missing or malformed value stops the process at startup. */

@@ -1,8 +1,8 @@
 name: lastrow-production
 
 x-app: &app
-  image: lastrow
-  build: ..
+  image: lastrow-server
+  build: { context: .., target: server }
   restart: unless-stopped
   env_file: .env
   environment:
@@ -24,11 +24,18 @@ services:
     command: node server/src/signer.ts
     # Only this process receives the agent's private key. Stop it to stop all spending.
     env_file: [.env, .env.signer]
+  # The website runs here only with COMPOSE_PROFILES=site. It can also run elsewhere, such as Vercel.
   web:
-    <<: *app
+    profiles: [site]
+    image: lastrow-web
+    build: { context: .., target: web }
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:4000
     working_dir: /app/web
     command: node_modules/.bin/next start --port 3000
   caddy:
+    profiles: [site]
     image: caddy:2
     restart: unless-stopped
     command: caddy reverse-proxy --from ${DOMAIN} --to web:3000

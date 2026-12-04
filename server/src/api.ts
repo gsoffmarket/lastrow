@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import cookie from '@fastify/cookie'
 import rateLimit from '@fastify/rate-limit'
 import swagger from '@fastify/swagger'
@@ -81,7 +81,7 @@ const app = Fastify({
 app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
 await app.register(cookie)
-await app.register(rateLimit, { max: 120, timeWindow: '1 minute' })
+await app.register(rateLimit, { max: 120, timeWindow: '1 minute', keyGenerator: clientOf })
 await app.register(swagger, {
   openapi: { info: { title: 'LastRow API', version: '1' } },
   transform: jsonSchemaTransform,
@@ -107,6 +107,15 @@ app.setErrorHandler((failure: Error & { statusCode?: number }, request, reply) =
     },
   })
 })
+
+/** clientOf is the visitor's address. Only the website, which knows the secret, may name another one. */
+function clientOf(request: FastifyRequest): string {
+  const expected = Buffer.from(config.PROXY_SECRET ?? '')
+  const given = Buffer.from(String(request.headers['x-proxy-secret'] ?? ''))
+  const isWebsite =
+    expected.length > 0 && given.length === expected.length && timingSafeEqual(given, expected)
+  return (isWebsite && String(request.headers['x-client-address'] ?? '')) || request.ip
+}
 
 /** userOf accepts a browser session or an API key. Agents use keys; keys cannot manage other keys. */
 async function userOf(request: FastifyRequest): Promise<string> {

@@ -10,6 +10,12 @@ docker compose up -d --build
 
 Fill in `.env` and create `.env.signer` before the last command. Caddy gets the HTTPS certificate by itself. Only Caddy is reachable from outside.
 
+## Website on Vercel
+
+Leave `COMPOSE_PROFILES` out of `.env`, so that only the backend runs here. Set `PROXY_SECRET` in `.env` and on Vercel, and set `API_URL` on Vercel to the HTTPS address of the API. Any web server can pass that address on to port 4000 of the `api` container.
+
+## Updates
+
 To update, run `git pull` and then `docker compose up -d --build`. Migrations run when the API starts.
 
 ## Spending and refunds

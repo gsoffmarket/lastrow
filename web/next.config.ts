@@ -1,13 +1,6 @@
 import type { NextConfig } from 'next'
 
-const apiUrl = process.env.API_URL ?? 'http://localhost:4000'
-
 const config: NextConfig = {
-  // One origin for pages and API keeps the session cookie first-party and needs no CORS.
-  rewrites: async () => [
-    { source: '/v1/:path*', destination: `${apiUrl}/v1/:path*` },
-    { source: '/.well-known/lastrow-agent.json', destination: `${apiUrl}/v1/agent` },
-  ],
   headers: async () => [
     {
       source: '/:path*',
@@ -18,7 +11,7 @@ const config: NextConfig = {
       ],
     },
   ],
-  // Rewrites cut a request body off at this size too, and the upload then hangs. The API caps at 20 MiB.
+  // The proxy cuts a request body off at this size, and the upload then hangs. The API caps at 20 MiB.
   experimental: { proxyClientMaxBodySize: '21mb' },
   poweredByHeader: false,
   devIndicators: false,
