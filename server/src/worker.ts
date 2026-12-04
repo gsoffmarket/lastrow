@@ -89,26 +89,33 @@ async function failJob(sql: Sql, job: ClaimedJob, error: unknown): Promise<void>
 
 const mailer = createTransport(config.SMTP_URL)
 
-/** sendSignInLink sends the oldest waiting link. A crash before the commit only sends a fresh one. */
+/**
+ * sendSignInLink sends the oldest waiting link. The token is committed before the email leaves, so
+ * it already works when the email arrives. A failed send puts the link back in line.
+ */
 async function sendSignInLink(sql: Sql): Promise<boolean> {
-  return sql.begin(async (tx) => {
-    const [link] = await tx`
-      select id, email from sign_in_links
+  const token = randomBytes(32).toString('base64url')
+  const [link] = await sql`
+    update sign_in_links set sent_at = now(), token_hash = ${Buffer.from(sha256(token), 'hex')}
+    where id = (
+      select id from sign_in_links
       where sent_at is null and requested_at > now() - interval '15 minutes'
-      order by requested_at limit 1 for update skip locked`
-    if (!link) return false
-    const token = randomBytes(32).toString('base64url')
-    await tx`
-      update sign_in_links set sent_at = now(), token_hash = ${Buffer.from(sha256(token), 'hex')}
-      where id = ${link.id}`
+      order by requested_at limit 1 for update skip locked
+    )
+    returning id, email`
+  if (!link) return false
+  try {
     await mailer.sendMail({
       from: config.MAIL_FROM,
       to: link.email,
       subject: 'Sign in to LastRow',
       text: `Open this link to sign in. It works once and expires in 15 minutes.\n\n${config.APP_URL}/auth/verify#${token}\n\nIf you did not ask for it, ignore this email.`,
     })
-    return true
-  })
+  } catch (error) {
+    await sql`update sign_in_links set sent_at = null, token_hash = null where id = ${link.id}`
+    throw error
+  }
+  return true
 }
 
 const sql = connect(config.DATABASE_URL)
