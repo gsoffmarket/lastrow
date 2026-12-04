@@ -52,6 +52,7 @@ flowchart LR
 | Evidence       | Every change links to its transaction, and raw ledger responses are stored with checksums            |
 | Export         | Corrected CSV, change report, unresolved records and an evidence manifest, versioned                 |
 | Payments       | x402 for agents, or a transfer with a memo from any wallet, credited only from the ledger            |
+| Agent economy  | Buys AI calls within a budget, refunds the payer, and publishes its books on Hedera                  |
 | Privacy        | Public history only, no wallet connection, and files can be deleted at any time                      |
 
 ## Verified results
@@ -71,12 +72,13 @@ Each command reads public mainnet history and needs no account or key.
 - Postgres holds jobs, evidence and payments, so one transaction covers a change and its record.
 - Tests use a real database, real email delivery, the real x402 facilitator and real ledger history.
 
-| Milestone                                             | State |
-| ----------------------------------------------------- | ----- |
-| Reconciliation, review and export                     | Built |
-| Incoming payments and API keys                        | Built |
-| Agent that buys AI calls within a budget, and refunds | Built |
-| Public ledger proofs on HCS                           | Next  |
+| Milestone                                               | State |
+| ------------------------------------------------------- | ----- |
+| Reconciliation, review and export                       | Built |
+| Incoming payments and API keys                          | Built |
+| Agent that buys AI calls within a budget, and refunds   | Built |
+| Public books on Hedera, and a verifiable agent identity | Built |
+| A paid supplier of transaction evidence                 | Next  |
 
 ## Quick start
 

@@ -139,3 +139,10 @@ export function formatPeriod(job: JobSummary): string {
   const lastDay = new Date(Date.parse(job.ends_at) - 1).toISOString()
   return `${job.starts_at.slice(0, 10)} – ${lastDay.slice(0, 10)}`
 }
+
+/** formatHbar writes tinybars as HBAR without rounding. */
+export function formatHbar(tinybars: string): string {
+  const digits = tinybars.replace('-', '').padStart(9, '0')
+  const hbar = `${digits.slice(0, -8)}.${digits.slice(-8)}`.replace(/\.?0+$/, '')
+  return tinybars.startsWith('-') ? `-${hbar}` : hbar
+}

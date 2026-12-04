@@ -27,6 +27,47 @@ export const copy = {
     privacy:
       'LastRow reads public history only. It never asks for a seed phrase or a private key, and you can delete your files at any time.',
     footer: 'LastRow does not provide tax advice.',
+    links: { agent: 'Agent', privacy: 'Privacy', terms: 'Terms' },
+  },
+  agent: {
+    title: 'LastRow transaction repair agent',
+    lead: 'The agent earns and spends from its own Hedera account. These figures are read from the public ledger.',
+    off: 'New paid jobs are paused.',
+    testnet: 'These figures are from testnet and have no real value.',
+    balanced: 'Every movement is accounted for, to the last unit.',
+    unbalanced: 'Some movements are not accounted for yet.',
+    rows: {
+      customers: 'Paid by customers',
+      refund: 'Refunded',
+      inference: 'Spent on AI calls',
+      fees: 'Network fees',
+      other: 'Other payments',
+      funding: 'Seed funding, not revenue',
+    },
+    balance: 'Balance',
+    delivered: (n: number) => (n === 1 ? '1 repair delivered' : `${n} repairs delivered`),
+    links: { account: 'Account', journalTopic: 'Public journal', profileTopic: 'Identity profile' },
+    uaid: 'Agent identifier',
+  },
+  privacy: {
+    title: 'Privacy and retention',
+    paragraphs: [
+      'LastRow stores your email address, the file you upload, the account you name and the reports it makes. They are used only to repair your file.',
+      'Jobs, files and reports are deleted 30 days after upload. You can delete a job sooner from its page.',
+      'When a public transaction cannot be explained by exact rules, its amounts, currency names and contract are sent to an AI service. Your file and your email address are not.',
+      'Payments are public on the Hedera ledger. LastRow also publishes the amount and transaction of each payment in its public journal, without your name or email. Neither can be deleted.',
+      'Payment records are kept after a job is deleted.',
+    ],
+  },
+  terms: {
+    title: 'Repair terms',
+    paragraphs: [
+      'You pay one price before a repair starts. Any extra data the agent buys is included.',
+      'If a repair cannot be delivered, or a payment arrives with the wrong amount, it is refunded to the account that paid.',
+      'You must have the right to process the files you upload.',
+      'Review every repaired file before you use it for reporting. Some records may stay unresolved.',
+      'LastRow does not provide tax, legal or investment advice.',
+    ],
   },
   signIn: {
     link: 'Sign in',

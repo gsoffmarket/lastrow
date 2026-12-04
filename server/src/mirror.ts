@@ -225,3 +225,13 @@ export function parseLogTopics(body: string): string[] {
   const { logs } = z.object({ logs: z.array(log) }).parse(JSON.parse(body))
   return logs.flatMap(({ topics }) => topics.slice(0, 1))
 }
+
+const accountBalance = z.object({
+  balance: z.object({ balance: z.bigint(), timestamp: z.string() }),
+})
+
+/** parseBalance reads an account's current HBAR balance and the moment it was true. */
+export function parseBalance(body: string): { tinybars: bigint; timestamp: string } {
+  const { balance } = accountBalance.parse(parseJson(body))
+  return { tinybars: balance.balance, timestamp: balance.timestamp }
+}

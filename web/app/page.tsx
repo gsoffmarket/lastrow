@@ -65,7 +65,14 @@ export default function Landing() {
           </Link>
         </section>
       </main>
-      <footer className="py-24 text-muted">{text.footer}</footer>
+      <footer className="flex flex-wrap gap-x-6 gap-y-2 py-24 text-muted">
+        <span className="mr-auto">{text.footer}</span>
+        {Object.entries(text.links).map(([page, name]) => (
+          <Link key={page} href={`/${page}`} className="hover:text-bone">
+            {name}
+          </Link>
+        ))}
+      </footer>
     </div>
   )
 }

@@ -29,6 +29,7 @@ import {
 } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { config } from './config.ts'
+import { readEconomy } from './economy.ts'
 import { buildLedger, type Job, sha256, storedReader } from './ledger.ts'
 import { fetchMirror, MirrorError, parseAccountId, parseToken, parseTokens } from './mirror.ts'
 import {
@@ -143,6 +144,26 @@ app.get('/health', async () => {
   return { ok: true }
 })
 app.get('/v1/openapi.json', async () => app.swagger())
+
+const ECONOMY_TTL_MS = 60_000
+let economy: { at: number; value: ReturnType<typeof readEconomy> } | undefined
+
+app.get(
+  '/v1/agent',
+  { schema: { description: 'The agent, its identity and its books' } },
+  async () => {
+    if (!economy || performance.now() - economy.at > ECONOMY_TTL_MS) {
+      economy = { at: performance.now(), value: readEconomy(sql) }
+      // A failed read must not be remembered for the whole minute.
+      economy.value.catch(() => {
+        economy = undefined
+      })
+    }
+    const value = await economy.value
+    if (!value) throw new ApiError(404, 'NOT_FOUND', 'This server has no paying agent.')
+    return value
+  },
+)
 
 app.post(
   '/v1/sign-in-links',

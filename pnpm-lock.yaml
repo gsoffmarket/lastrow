@@ -41,6 +41,9 @@ importers:
       '@fastify/swagger':
         specifier: 9.9.5
         version: 9.9.5
+      '@hiero-ledger/sdk':
+        specifier: 2.90.1
+        version: 2.90.1
       '@lastrow/core':
         specifier: workspace:*
         version: link:../core
