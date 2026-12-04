@@ -29,6 +29,8 @@
   html {
     color-scheme: dark;
     scrollbar-color: var(--color-line) var(--color-canvas);
+    /* Keeps a focused control clear of the sticky header and footer. */
+    scroll-padding: 80px 0 96px;
   }
   body {
     background: var(--color-canvas);

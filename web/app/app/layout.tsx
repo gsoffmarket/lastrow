@@ -34,7 +34,9 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-[1200px] px-6 py-10">{children}</main>
+      <main id="main" className="mx-auto max-w-[1200px] px-6 py-10">
+        {children}
+      </main>
     </>
   )
 }

@@ -8,6 +8,7 @@ import {
   send,
   useAction,
   useApi,
+  useTitle,
 } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
 import { ErrorNote, Status } from '../../../status.tsx'
@@ -27,6 +28,7 @@ export default function JobPage() {
     load,
   } = useApi<Job>(`/v1/jobs/${id}`, (j) => (isWaiting(j) ? POLL_MS : null))
   const removal = useAction()
+  useTitle(job ? `${job.file_name}: ${copy.jobs.status[job.status]}` : copy.jobs.title)
   const remove = () => {
     if (!confirm(copy.remove.confirm)) return
     removal.run(async () => {
