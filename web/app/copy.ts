@@ -4,20 +4,26 @@ export const copy = {
   hbar: (amount: string) => `${amount} HBAR`,
   utc: (time: string) => `${time} UTC`,
   skip: 'Skip to content',
+  nav: {
+    label: 'Main',
+    open: 'Open menu',
+    close: 'Close menu',
+    product: 'Product',
+    how: 'How it works',
+    developers: 'Developers',
+    evidence: 'Evidence',
+    jobs: 'Repair jobs',
+    workspace: 'Open workspace',
+  },
+  clipboard: { copy: 'Copy', done: 'Copied' },
+  price: (hbar: string, network: string) =>
+    `One repair costs ${hbar}${network === 'testnet' ? ' on testnet, which has no real value' : ''}.`,
   landing: {
     eyebrow: 'Hedera transaction reconciliation',
     title: 'Find missing crypto transactions. Repair your accounting CSV.',
     lead: 'Compare your Hedera wallet history with your accounting export, recover missing records and download an evidence-linked file for review.',
     start: 'Repair a transaction file',
     verified: 'See a verified example',
-    nav: {
-      label: 'Main',
-      menu: 'Menu',
-      product: 'Product',
-      how: 'How it works',
-      developers: 'Developers',
-      evidence: 'Evidence',
-    },
     example:
       'A controlled example: the public history of a Hedera service account, compared with an export that had rows removed, repeated and changed on purpose.',
     exampleAlt: 'The review screen, with a balance check and a list of proposed repairs',
@@ -51,39 +57,67 @@ export const copy = {
       'When free evidence cannot explain a transaction, the agent buys help from its own Hedera account. It spends at most half of what you paid, and its books are public.',
     economyLink: 'See its earnings and costs',
     priceTitle: 'Review the price before you pay. No subscription.',
-    questions: [
-      [
-        'Do you need access to my wallet?',
-        'Only to sign in. You sign a free message, which cannot move your money. LastRow never asks for a seed phrase or a private key.',
-      ],
-      [
-        'What happens to records you cannot explain?',
-        'They stay separate for you to review. LastRow never guesses an amount, a token or a tax label.',
-      ],
-      [
-        'What if the repair cannot be delivered?',
-        'Your payment is refunded to the account that paid.',
-      ],
-      [
-        'Who can see my file?',
-        'Only you. It is deleted after 30 days, or as soon as you delete the job.',
-      ],
+  },
+  questions: [
+    [
+      'Do you need access to my wallet?',
+      'Only to sign in. You sign a free message, which cannot move your money. LastRow never asks for a seed phrase or a private key.',
     ],
-    footer: 'LastRow does not provide tax advice.',
-    links: {
-      evidence: 'Evidence',
-      agent: 'Agent',
-      status: 'Status',
-      developers: 'Developers',
-      support: 'Support',
-      privacy: 'Privacy',
-      terms: 'Terms',
-    },
+    [
+      'What happens to records you cannot explain?',
+      'They stay separate for you to review. LastRow never guesses an amount, a token or a tax label.',
+    ],
+    [
+      'What if the repair cannot be delivered?',
+      'Your payment is refunded to the account that paid.',
+    ],
+    [
+      'Who can see my file?',
+      'Only you. It is deleted after 30 days, or as soon as you delete the job.',
+    ],
+  ],
+  footer: {
+    about: 'Finds and repairs missing transactions in Hedera accounting files.',
+    groups: [
+      {
+        name: 'Product',
+        links: [
+          ['/#how', 'How it works'],
+          ['/evidence', 'Measured repairs'],
+          ['/agent', 'Agent accounts'],
+        ],
+      },
+      {
+        name: 'Developers',
+        links: [
+          ['/developers', 'Guide'],
+          ['https://github.com/gsoffmarket/lastrow', 'Source code'],
+        ],
+      },
+      {
+        name: 'Help',
+        links: [
+          ['/support', 'Support'],
+          ['/status', 'Status'],
+        ],
+      },
+      {
+        name: 'Legal',
+        links: [
+          ['/privacy', 'Privacy'],
+          ['/terms', 'Terms'],
+        ],
+      },
+    ] as { name: string; links: [string, string][] }[],
+    newTab: '(opens in a new tab)',
+    legal: 'LastRow does not provide tax advice.',
+    top: 'Back to top',
   },
   agent: {
     title: 'LastRow transaction repair agent',
     lead: 'The agent earns and spends from its own Hedera account. These figures are read from the public ledger.',
-    off: 'New paid jobs are paused.',
+    loading: 'Reading the public ledger…',
+    price: (hbar: string) => `${hbar} for each repair`,
     testnet: 'These figures are from testnet and have no real value.',
     balanced: 'Every movement is accounted for, to the last unit.',
     unbalanced: 'Some movements are not accounted for yet.',
@@ -124,6 +158,9 @@ export const copy = {
   },
   status: {
     title: 'Service status',
+    checking: 'Checking each part…',
+    allUp: 'Everything is working.',
+    someDown: 'Part of the service is not responding. Repairs may be delayed.',
     up: 'Working',
     down: 'Not responding',
     parts: {
@@ -154,22 +191,34 @@ export const copy = {
   },
   support: {
     title: 'Contact support',
-    paragraphs: [
-      'Report a problem or ask a question on GitHub. Include the job page address, but never attach a private file.',
-      'Report a security problem privately instead.',
-    ],
+    lead: 'Report a problem or ask a question on GitHub. Include the job page address, but never attach a private file. Report a security problem privately instead.',
     links: {
       'https://github.com/gsoffmarket/lastrow/issues/new/choose': 'Open an issue',
       'https://github.com/gsoffmarket/lastrow/security/advisories/new': 'Report a security problem',
+      '/status': 'Check service status',
     },
+    sections: [
+      [
+        'Where do I get the CSV?',
+        'Export the transaction history of one wallet from your accounting tool. Any CSV with a date and an amount works.',
+      ],
+      [
+        'I paid, but the repair has not started',
+        'The payment must have the exact amount and memo. The job page shows when it is confirmed. Do not pay again. Open an issue with the job page address.',
+      ],
+    ],
   },
   developers: {
     title: 'Submit a repair job from your agent',
     lead: 'Create an API key in your workspace, then follow these steps. When a repair has a price, the server answers 402 with x402 terms, and any x402 client on Hedera can pay them.',
-    reference: 'View API reference',
+    reference: 'OpenAPI file',
     example: 'See a complete agent',
-    discover: 'Discover LastRow',
+    discover: 'Agent profile (JSON)',
     steps: [
+      [
+        'Set the address and your key',
+        'export LASTROW=https://lastrow-rust.vercel.app\nexport KEY=lr_your_key',
+      ],
       [
         'Upload the file',
         `curl "$LASTROW/v1/jobs?network=mainnet&account=0.0.10571514&from=2026-10-01T00:00:00Z&to=2026-12-01T00:00:00Z&fileName=history.csv" \\
@@ -177,7 +226,8 @@ export const copy = {
       ],
       [
         'Say how to read it',
-        `curl -X PUT "$LASTROW/v1/jobs/$JOB/mapping" \\
+        `export JOB=the_id_from_the_upload
+curl -X PUT "$LASTROW/v1/jobs/$JOB/mapping" \\
   -H "authorization: Bearer $KEY" -H "content-type: application/json" \\
   -d '{"columns":{"date":"Date","sentAmount":"Sent Amount","sentCurrency":"Sent Currency","txRef":"TxHash"},
        "timezone":"UTC","dateOrder":"ymd","decimalSeparator":".","feeIncluded":false,
@@ -206,22 +256,45 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   },
   privacy: {
     title: 'Privacy and retention',
-    paragraphs: [
-      'LastRow stores your wallet address, the file you upload, the account you name and the reports it makes. They are used only to repair your file.',
-      'Jobs, files and reports are deleted 30 days after upload. You can delete a job sooner from its page.',
-      'When a public transaction cannot be explained by exact rules, its amounts, currency names and contract are sent to an AI service. Your file and your wallet address are not.',
-      'Payments are public on the Hedera ledger. LastRow also publishes the amount and transaction of each payment in its public journal, without your wallet address. Neither can be deleted.',
-      'Payment records are kept after a job is deleted.',
+    lead: 'Last updated 5 December 2026.',
+    sections: [
+      [
+        'What is stored',
+        'LastRow stores your wallet address, the file you upload, the account you name and the reports it makes. They are used only to repair your file.',
+      ],
+      [
+        'How long it is kept',
+        'Jobs, files and reports are deleted 30 days after upload. You can delete a job sooner from its page.',
+      ],
+      [
+        'What an AI service sees',
+        'When a public transaction cannot be explained by exact rules, its amounts, currency names and contract are sent to an AI service. Your file and your wallet address are not.',
+      ],
+      [
+        'What is public',
+        'Payments are public on the Hedera ledger. LastRow also publishes the amount and transaction of each payment in its public journal, without your wallet address. Neither can be deleted.',
+      ],
+      ['Payment records', 'Payment records are kept after a job is deleted.'],
     ],
   },
   terms: {
     title: 'Repair terms',
-    paragraphs: [
-      'You pay one price before a repair starts. Any extra data the agent buys is included.',
-      'If a repair cannot be delivered, or a payment arrives with the wrong amount, it is refunded to the account that paid.',
-      'You must have the right to process the files you upload.',
-      'Review every repaired file before you use it for reporting. Some records may stay unresolved.',
-      'LastRow does not provide tax, legal or investment advice.',
+    lead: 'Last updated 5 December 2026.',
+    sections: [
+      [
+        'Price',
+        'You pay one price before a repair starts. Any extra data the agent buys is included.',
+      ],
+      [
+        'Refunds',
+        'If a repair cannot be delivered, or a payment arrives with the wrong amount, it is refunded to the account that paid.',
+      ],
+      ['Your files', 'You must have the right to process the files you upload.'],
+      [
+        'Your review',
+        'Review every repaired file before you use it for reporting. Some records may stay unresolved.',
+      ],
+      ['Advice', 'LastRow does not provide tax, legal or investment advice.'],
     ],
   },
   signIn: {
@@ -243,6 +316,8 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     create: 'New repair job',
     loading: 'Loading your jobs…',
     older: 'Show older jobs',
+    newest: 'Show newest jobs',
+    back: 'See your repair jobs',
     columns: { file: 'File', account: 'Account', period: 'Period', status: 'Status' },
     status: {
       draft: 'Needs mapping',
@@ -260,6 +335,7 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   },
   upload: {
     title: 'Upload your transaction history',
+    lead: 'Files up to 20 MiB and 100,000 rows, for up to 366 days. You pay after you confirm how the file will be read.',
     file: 'Accounting CSV',
     account: 'Hedera account',
     accountHint: 'For example 0.0.1234. Separate several with commas',
@@ -346,11 +422,12 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   },
   settings: {
     title: 'Settings',
+    wallet: 'Signed-in wallet',
     data: 'Manage your data',
     export: 'Download your data',
     remove: 'Delete your account',
     removeNote:
-      'This deletes your wallet address, jobs, files and reports. Payment records are kept, and public ledger entries cannot be erased.',
+      'Deleting your account removes your wallet address, jobs, files and reports. Payment records are kept, and public ledger entries cannot be erased.',
     removeConfirm: 'Delete your account and every file in it? This cannot be undone.',
   },
   keys: {
@@ -361,14 +438,16 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     revoke: 'Revoke key',
     created: (date: string) => `Created ${date}`,
     used: (date: string | null) => (date ? `Last used ${date}` : 'Never used'),
-    reference: 'View API reference',
+    guide: 'See how to use it',
   },
   progress: {
+    loading: 'Loading this repair…',
+    unavailable: 'This repair cannot be shown',
     title: 'Checking your transaction history…',
     note: 'You can close this page. The comparison continues and stays in your jobs.',
     failed: 'The comparison stopped',
     cancelled: 'This repair was cancelled',
-    cancelledNote: 'If you already paid, the payment is returned to the account that sent it.',
+    refundNote: 'If you already paid, the payment is returned to the account that sent it.',
     cancel: 'Cancel this repair',
     cancelConfirm:
       'Cancel this repair? If you already paid, the payment is returned to the account that sent it.',
@@ -475,6 +554,7 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     },
     more: 'Show more',
     create: 'Create repaired file',
+    downloads: (n: number) => `See downloads (${n})`,
   },
   report: {
     title: 'Downloads',
@@ -500,6 +580,7 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     retry: 'Try again',
     reference: (id: string) => `Reference: ${id}`,
     missingTitle: 'This page could not be found.',
-    back: 'Return to your workspace',
+    missing: 'The address may be mistyped, or the page may have moved.',
+    home: 'Go to the home page',
   },
 }

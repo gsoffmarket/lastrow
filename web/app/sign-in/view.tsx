@@ -1,9 +1,9 @@
 'use client'
-import { useRouter } from 'next/navigation'
-import { Failure, send, useAction } from '../client.ts'
+import Link from 'next/link'
+import { useEffect } from 'react'
+import { Failure, send, useAction, useSession } from '../client.ts'
 import { copy } from '../copy.ts'
 import { ErrorNote } from '../status.tsx'
-import { Wordmark } from '../wordmark.tsx'
 import { connect, signMessage, useWallets, type Wallet } from './wallets.ts'
 
 const text = copy.signIn
@@ -11,10 +11,19 @@ const text = copy.signIn
 // Wallets throw plain objects, and this code means that the person said no.
 const REJECTED = 4001
 
+/** enterWorkspace opens the page that asked for a sign-in. Only workspace pages can ask. */
+function enterWorkspace(): void {
+  const next = new URLSearchParams(location.search).get('next')
+  location.replace(next?.startsWith('/app/') ? next : '/app')
+}
+
 export default function SignIn() {
-  const router = useRouter()
+  const { value: session } = useSession()
   const wallets = useWallets()
   const { isBusy, error, run } = useAction()
+  useEffect(() => {
+    if (session?.address) enterWorkspace()
+  }, [session])
 
   const signIn = (wallet: Wallet) =>
     run(async () => {
@@ -30,15 +39,11 @@ export default function SignIn() {
       const signature = await ask(signMessage(wallet, address, challenge.message))
       const answer = { challengeId: challenge.id, signature }
       await send('/v1/session', { method: 'POST', body: JSON.stringify(answer) })
-      router.replace('/app')
+      enterWorkspace()
     })
 
   return (
-    <main
-      id="main"
-      className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-8 px-6 py-16"
-    >
-      <Wordmark href="/" />
+    <div className="mx-auto flex max-w-sm flex-col gap-8 py-8">
       <h1 className="heading">{text.title}</h1>
       <p className="text-base leading-normal text-stone">{text.lead}</p>
       {wallets.length > 0 ? (
@@ -67,6 +72,15 @@ export default function SignIn() {
         {isBusy && text.waiting}
       </p>
       <ErrorNote message={error} />
-    </main>
+      <p className="text-stone">
+        <Link className="underline underline-offset-4" href="/terms">
+          {copy.terms.title}
+        </Link>{' '}
+        ·{' '}
+        <Link className="underline underline-offset-4" href="/privacy">
+          {copy.privacy.title}
+        </Link>
+      </p>
+    </div>
   )
 }

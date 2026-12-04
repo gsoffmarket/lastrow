@@ -95,7 +95,7 @@ export async function send<T = void>(path: string, init: RequestInit = {}): Prom
   }).catch(() => {
     throw new Failure(copy.errors.offline)
   })
-  if (response.status === 401 && path !== '/v1/session') location.assign('/sign-in')
+  if (response.status === 401 && path !== '/v1/session') goToSignIn()
   // 402 is the normal answer to starting a paid repair. The job itself then carries the terms.
   if (response.status === 402) return undefined as T
   if (!response.ok) {
@@ -130,6 +130,14 @@ export function useApi<T>(path: string, pollMs: (value: T) => number | null = ()
     return () => clearInterval(timer)
   }, [delay, load])
   return { value, error, load }
+}
+
+/** useSession tells who is signed in. The address is null for a visitor. */
+export const useSession = () => useApi<{ address: string | null }>('/v1/session')
+
+/** goToSignIn asks for a wallet, then returns to the current page. */
+export function goToSignIn(): void {
+  location.assign(`/sign-in?${new URLSearchParams({ next: location.pathname })}`)
 }
 
 /** useAction runs one request at a time and keeps its error for display next to the control. */

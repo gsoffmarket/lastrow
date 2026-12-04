@@ -1,7 +1,6 @@
 'use client'
 import { formatHbar, useApi } from '../client.ts'
 import { copy } from '../copy.ts'
-import { SiteHeader } from '../site-header.tsx'
 import { ErrorNote, Status } from '../status.tsx'
 
 const text = copy.agent
@@ -14,25 +13,24 @@ interface Agent {
   profileTopic: string | null
   journalTopic: string | null
   delivered: number
+  priceTinybars: string
   balanceTinybars: string
   isBalanced: boolean
   tinybars: Record<keyof typeof text.rows, string>
 }
 
 export default function AgentPage() {
-  const { value: agent, error } = useApi<Agent>('/v1/agent')
+  const { value: agent, error, load } = useApi<Agent>('/v1/agent')
   return (
-    <div className="mx-auto max-w-[1200px] px-6">
-      <SiteHeader />
-      <main id="main" className="py-16">
-        <h1 className="heading">{text.title}</h1>
-        <p className="mt-4 max-w-[65ch] text-base leading-normal text-stone">{text.lead}</p>
-        <div className="mt-8">
-          <ErrorNote message={error && text.off} />
-          {agent && <Books agent={agent} />}
-        </div>
-      </main>
-    </div>
+    <>
+      <h1 className="heading">{text.title}</h1>
+      <p className="mt-4 max-w-[65ch] text-base leading-normal text-stone">{text.lead}</p>
+      <div className="mt-8">
+        <ErrorNote message={error} onRetry={load} />
+        {!agent && !error && <p className="text-stone">{text.loading}</p>}
+        {agent && <Books agent={agent} />}
+      </div>
+    </>
   )
 }
 
@@ -49,6 +47,7 @@ function Books({ agent }: { agent: Agent }) {
         <Status kind={agent.isBalanced ? 'confirmed' : 'exception'}>
           {agent.isBalanced ? text.balanced : text.unbalanced}
         </Status>
+        <Status kind="neutral">{text.price(formatHbar(agent.priceTinybars))}</Status>
         <Status kind="neutral">{text.delivered(agent.delivered)}</Status>
         {agent.network === 'testnet' && <Status kind="neutral">{text.testnet}</Status>}
       </div>

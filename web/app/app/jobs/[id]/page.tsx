@@ -1,5 +1,7 @@
 'use client'
+import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
+import { useEffect } from 'react'
 import {
   describeEvent,
   formatHbar,
@@ -12,6 +14,7 @@ import {
   useTitle,
 } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
+import { CopyButton } from '../../../copy-button.tsx'
 import { ErrorNote, Status } from '../../../status.tsx'
 import { MappingForm } from './mapping.tsx'
 import { Review } from './review.tsx'
@@ -31,6 +34,11 @@ export default function JobPage() {
   const removal = useAction()
   const cancellation = useAction()
   useTitle(job ? `${job.file_name}: ${copy.jobs.status[job.status]}` : copy.jobs.title)
+  // Each status is a new step in the same page, so its heading must not start above the screen.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the status is the trigger, not an input
+  useEffect(() => {
+    scrollTo(0, 0)
+  }, [job?.status])
   const remove = () => {
     if (!confirm(copy.remove.confirm)) return
     removal.run(async () => {
@@ -45,7 +53,20 @@ export default function JobPage() {
       await load()
     })
   }
-  if (!job) return <ErrorNote message={error} onRetry={load} />
+  if (!job && !error) return <p className="text-stone">{copy.progress.loading}</p>
+  if (!job) {
+    return (
+      <>
+        <h1 className="heading">{copy.progress.unavailable}</h1>
+        <div className="mt-6">
+          <ErrorNote message={error} onRetry={load} />
+        </div>
+        <Link href="/app" className="button mt-3">
+          {copy.jobs.back}
+        </Link>
+      </>
+    )
+  }
   return (
     <>
       <p className="text-stone tabular-nums">
@@ -63,12 +84,13 @@ export default function JobPage() {
             <div className="mt-6">
               <Status kind="blocked">{job.error && copy.progress.errors[job.error]}</Status>
             </div>
+            <Restart />
           </>
         )}
         {job.status === 'cancelled' && (
           <>
             <h1 className="heading">{copy.progress.cancelled}</h1>
-            <p className="mt-4 text-stone">{copy.progress.cancelledNote}</p>
+            <Restart />
           </>
         )}
         {job.status === 'ready' && <Review job={job} onReport={load} />}
@@ -93,6 +115,17 @@ export default function JobPage() {
         </button>
         <ErrorNote message={removal.error} />
       </div>
+    </>
+  )
+}
+
+function Restart() {
+  return (
+    <>
+      <p className="mt-4 text-stone">{copy.progress.refundNote}</p>
+      <Link href="/app/jobs/new" className="button button-primary mt-8">
+        {copy.jobs.create}
+      </Link>
     </>
   )
 }
@@ -122,15 +155,21 @@ function PaymentStep({ payment }: { payment: Payment }) {
     <>
       <h1 className="heading">{text.title}</h1>
       <p className="mt-4 text-base text-stone">{text.lead}</p>
-      <div className="panel mt-8 max-w-xl p-6">
+      <div className="panel mt-8 max-w-xl p-4 md:p-6">
         <p>{text.steps}</p>
-        <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-8 gap-y-4 tabular-nums">
+        <dl className="mt-6 grid grid-cols-[auto_1fr_auto] items-center gap-x-4 md:gap-x-6 gap-y-4 tabular-nums">
           <dt className="text-stone">{text.amount}</dt>
-          <dd className="select-all text-xl">{formatHbar(payment.tinybars)}</dd>
+          <dd className="col-span-2 select-all md:text-xl">{formatHbar(payment.tinybars)}</dd>
           <dt className="text-stone">{text.to}</dt>
-          <dd className="select-all text-xl">{payment.pay_to}</dd>
+          <dd className="select-all md:text-xl">{payment.pay_to}</dd>
+          <dd>
+            <CopyButton value={payment.pay_to} label={text.to} />
+          </dd>
           <dt className="text-stone">{text.memo}</dt>
-          <dd className="select-all break-all font-mono text-xl">{payment.memo}</dd>
+          <dd className="select-all break-all font-mono md:text-xl">{payment.memo}</dd>
+          <dd>
+            <CopyButton value={payment.memo} label={text.memo} />
+          </dd>
         </dl>
       </div>
       <div className="mt-6 space-y-2" aria-live="polite">

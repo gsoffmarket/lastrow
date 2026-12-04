@@ -84,24 +84,28 @@ export default function Jobs() {
         )}
         {value && value.jobs.length > 0 && (
           <ScrollArea label={copy.jobs.title}>
-            <table className="w-full min-w-[640px]">
+            <table className="w-full tabular-nums">
               <thead>
                 <tr>
-                  {Object.values(copy.jobs.columns).map((name) => (
-                    <th key={name}>{name}</th>
-                  ))}
+                  <th>{copy.jobs.columns.file}</th>
+                  <th className="max-md:hidden">{copy.jobs.columns.account}</th>
+                  <th className="max-md:hidden">{copy.jobs.columns.period}</th>
+                  <th>{copy.jobs.columns.status}</th>
                 </tr>
               </thead>
               <tbody>
                 {value.jobs.map((job) => (
                   <tr key={job.id} className="hover:bg-raised">
                     <td>
-                      <Link href={`/app/jobs/${job.id}`} className="underline underline-offset-4">
+                      <Link
+                        href={`/app/jobs/${job.id}`}
+                        className="wrap-anywhere underline underline-offset-4"
+                      >
                         {job.file_name}
                       </Link>
                     </td>
-                    <td className="tabular-nums">{job.accounts.join(', ')}</td>
-                    <td className="tabular-nums">{formatPeriod(job)}</td>
+                    <td className="max-md:hidden">{job.accounts.join(', ')}</td>
+                    <td className="max-md:hidden">{formatPeriod(job)}</td>
                     <td>
                       <Status kind={KINDS[job.status]}>{copy.jobs.status[job.status]}</Status>
                     </td>
@@ -111,15 +115,22 @@ export default function Jobs() {
             </table>
           </ScrollArea>
         )}
-        {value?.next && (
-          <button
-            type="button"
-            className="button mt-6"
-            onClick={() => setBefore(value.next ?? undefined)}
-          >
-            {copy.jobs.older}
-          </button>
-        )}
+        <div className="mt-6 flex gap-3">
+          {before && (
+            <button type="button" className="button" onClick={() => setBefore(undefined)}>
+              {copy.jobs.newest}
+            </button>
+          )}
+          {value?.next && (
+            <button
+              type="button"
+              className="button"
+              onClick={() => setBefore(value.next ?? undefined)}
+            >
+              {copy.jobs.older}
+            </button>
+          )}
+        </div>
       </div>
     </>
   )
