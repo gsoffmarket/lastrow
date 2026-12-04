@@ -71,7 +71,8 @@ await migrate(sql)
 const app = Fastify({
   logger: { redact: ['req.headers.cookie', 'req.headers.authorization'] },
   bodyLimit: 1024 * 1024,
-  trustProxy: 'loopback',
+  // The website forwards requests from a private address. Without this, all visitors share one rate limit.
+  trustProxy: 'loopback, uniquelocal',
 }).withTypeProvider<ZodTypeProvider>()
 app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)

@@ -1,0 +1,46 @@
+name: lastrow-production
+
+x-app: &app
+  image: lastrow
+  build: ..
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://lastrow:${POSTGRES_PASSWORD:?}@postgres:5432/lastrow
+    APP_URL: https://${DOMAIN:?}
+    PORT: 4000
+  depends_on:
+    postgres: { condition: service_healthy }
+
+services:
+  api:
+    <<: *app
+    command: node server/src/api.ts
+  worker:
+    <<: *app
+    command: node server/src/worker.ts
+  web:
+    <<: *app
+    working_dir: /app/web
+    command: node_modules/.bin/next start --port 3000
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to web:3000
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lastrow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes: [postgres:/var/lib/postgresql]
+    healthcheck:
+      test: pg_isready -U lastrow
+      interval: 2s
+      retries: 15
+
+volumes:
+  caddy:
+  postgres:

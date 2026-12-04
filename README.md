@@ -100,10 +100,10 @@ Open <http://localhost:3000>. Sign-in emails arrive at <http://localhost:54380>.
 
 ## Run it anywhere
 
-| Environment | How                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------- |
-| Laptop      | `pnpm dev`                                                                                  |
-| Server      | `pnpm build`, then run `pnpm start` in `web/` and `pnpm api` and `pnpm worker` in `server/` |
+| Environment | How                                                                          |
+| ----------- | ---------------------------------------------------------------------------- |
+| Laptop      | `pnpm dev`                                                                   |
+| Server      | `docker compose up -d --build` in `deploy/`, see [the guide](docs/deploy.md) |
 
 Settings are environment variables, listed in [.env.example](.env.example).
 
@@ -133,6 +133,7 @@ docs/      Architecture
 ## Documentation
 
 - [Architecture](docs/architecture.md): how the parts fit, what must always hold, and why
+- [Deploy](docs/deploy.md): run it on your own server with HTTPS
 
 ## Contributing and security
 
