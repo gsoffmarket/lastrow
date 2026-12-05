@@ -11,6 +11,7 @@ import {
   useAction,
 } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
+import { Field } from '../../../field.tsx'
 import { ScrollArea } from '../../../scroll-area.tsx'
 import { ErrorNote, Status } from '../../../status.tsx'
 
@@ -328,7 +329,25 @@ function Side({
   )
 }
 
-const KOINLY = 'https://app.koinly.io/'
+/** KOINLY_HEDERA is Koinly's wallet search filtered to Hedera, where a first import starts. */
+const KOINLY_HEDERA = 'https://app.koinly.io/p/wallets/select?search=hedera'
+const KOINLY_UPLOAD = /^\/p\/wallets\/[A-Za-z0-9-]{1,64}\/upload\/?$/
+
+/**
+ * koinlyUploadPage parses a pasted address into a Koinly wallet upload page, or null for anything
+ * else. Only that page on Koinly's own host is ever opened, so a pasted link cannot send the
+ * customer to another site.
+ */
+function koinlyUploadPage(pasted: string): string | null {
+  const trimmed = pasted.trim()
+  if (!URL.canParse(trimmed)) return null
+  const url = new URL(trimmed)
+  if (url.protocol !== 'https:' || url.host !== 'app.koinly.io') return null
+  if (!KOINLY_UPLOAD.test(url.pathname)) return null
+  return `https://app.koinly.io${url.pathname}`
+}
+
+const koinlyPageKey = (account: string) => `lastrow.koinly.${account || 'default'}`
 const CORRECTED = /^corrected-history-?(.*)\.csv$/
 const isCorrected = (name: string) => CORRECTED.test(name)
 
@@ -374,31 +393,114 @@ function Reports({ job }: { job: Job }) {
 
 /**
  * KoinlyExport saves the file and opens Koinly beside it. Koinly has no way for another app to add
- * transactions, so the customer drops the file in themselves.
+ * transactions, so the customer drops the file in themselves. After the first import they paste
+ * the address of the Koinly upload page they used, and later exports open that page directly.
+ * The address is kept in this browser, one for each account, because it is only useful to someone
+ * signed in to that Koinly account and the server has no need for it.
  */
 function KoinlyExport({ jobId, report }: { jobId: string; report: Job['reports'][number] }) {
   const koinly = copy.report.koinly
+  const files = report.files.filter(isCorrected)
+  const [pages, setPages] = useState<Record<string, string>>({})
+  useEffect(() => {
+    const saved = report.files.filter(isCorrected).flatMap((name) => {
+      const account = accountOf(name)
+      const page = koinlyUploadPage(localStorage.getItem(koinlyPageKey(account)) ?? '')
+      return page ? [[account, page]] : []
+    })
+    setPages(Object.fromEntries(saved))
+  }, [report.files])
+
+  const save = (account: string, page: string) => {
+    localStorage.setItem(koinlyPageKey(account), page)
+    setPages((current) => ({ ...current, [account]: page }))
+  }
+  const forget = (account: string) => {
+    localStorage.removeItem(koinlyPageKey(account))
+    setPages(({ [account]: _, ...rest }) => rest)
+  }
+  const isReady = files.every((name) => pages[accountOf(name)])
+
   return (
     <section className="mt-6 border-line border-y py-6">
       <h3 className="text-base">{koinly.title}</h3>
       <ol className="mt-2 max-w-[75ch] list-decimal space-y-1 pl-5 text-stone">
-        {koinly.steps.map((step) => (
+        {(isReady ? koinly.ready : koinly.setup).map((step) => (
           <li key={step}>{step}</li>
         ))}
       </ol>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {report.files.filter(isCorrected).map((name) => (
-          <a
-            key={name}
-            className="button button-primary"
-            href={fileUrl(jobId, report.version, name)}
-            download={name}
-            onClick={() => window.open(KOINLY, '_blank', 'noopener')}
-          >
-            {koinly.action(accountOf(name))}
-          </a>
-        ))}
+      <div className="mt-4 grid gap-6">
+        {files.map((name) => {
+          const account = accountOf(name)
+          const page = pages[account]
+          return (
+            <div key={name} className="grid gap-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <a
+                  className="button button-primary"
+                  href={fileUrl(jobId, report.version, name)}
+                  download={name}
+                  onClick={() => window.open(page ?? KOINLY_HEDERA, '_blank', 'noopener')}
+                >
+                  {koinly.action(account)}
+                </a>
+                {page && (
+                  <button
+                    type="button"
+                    className="min-h-11 text-stone underline underline-offset-4 hover:text-chalk"
+                    onClick={() => forget(account)}
+                  >
+                    {koinly.change}
+                  </button>
+                )}
+              </div>
+              {!page && (
+                <KoinlyPageForm account={account} onSave={(saved) => save(account, saved)} />
+              )}
+            </div>
+          )
+        })}
       </div>
     </section>
+  )
+}
+
+function KoinlyPageForm({ account, onSave }: { account: string; onSave: (page: string) => void }) {
+  const koinly = copy.report.koinly
+  const [error, setError] = useState<string>()
+  return (
+    <form
+      className="max-w-xl"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        const page = koinlyUploadPage(String(new FormData(event.currentTarget).get('page') ?? ''))
+        if (!page) {
+          setError(koinly.invalid)
+          return
+        }
+        onSave(page)
+      }}
+    >
+      <Field label={koinly.page(account)} error={error}>
+        {(control) => (
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              {...control}
+              className="field"
+              name="page"
+              type="url"
+              inputMode="url"
+              placeholder={koinly.pageHint}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button className="button shrink-0" type="submit">
+              {koinly.save}
+            </button>
+          </div>
+        )}
+      </Field>
+    </form>
   )
 }
