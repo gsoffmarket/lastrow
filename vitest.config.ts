@@ -14,6 +14,8 @@ export default defineConfig({
           env: {
             DATABASE_URL: 'postgres://lastrow:lastrow@localhost:54377/lastrow_test',
             APP_URL: 'http://localhost:3000',
+            PAY_NETWORK: 'testnet',
+            MIRROR_TESTNET_URL: 'http://localhost:4999',
           },
           globalSetup: 'server/test/setup.ts',
           testTimeout: 120_000,

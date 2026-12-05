@@ -35,7 +35,7 @@ export function SiteHeader() {
   const isCurrent = (href: string) => (href === pathname ? 'page' : undefined)
   const [actionHref, action] = isWorkspace
     ? ['/app/jobs/new', copy.jobs.create]
-    : session?.address
+    : session?.account
       ? ['/app', text.workspace]
       : ['/sign-in', copy.signIn.link]
   return (

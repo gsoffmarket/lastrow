@@ -267,7 +267,7 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     sections: [
       [
         'What is stored',
-        'LastRow stores your wallet address, the file you upload, the account you name and the reports it makes. They are used only to repair your file.',
+        'LastRow stores your Hedera account ID, the file you upload, the account you name and the reports it makes. They are used only to repair your file.',
       ],
       [
         'How long it is kept',
@@ -275,11 +275,11 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
       ],
       [
         'What an AI service sees',
-        'When a public transaction cannot be explained by exact rules, its amounts, currency names and contract are sent to an AI service. Your file and your wallet address are not.',
+        'When a public transaction cannot be explained by exact rules, its amounts, currency names and contract are sent to an AI service. Your file and your Hedera account ID are not.',
       ],
       [
         'What is public',
-        'Payments are public on the Hedera ledger. LastRow also publishes the amount and transaction of each payment in its public journal, without your wallet address. Neither can be deleted.',
+        'Payments are public on the Hedera ledger. LastRow also publishes the amount and transaction of each payment in its public journal, without your Hedera account ID. Neither can be deleted.',
       ],
       ['Payment records', 'Payment records are kept after a job is deleted.'],
     ],
@@ -307,15 +307,14 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   signIn: {
     link: 'Sign in',
     title: 'Sign in to your repair workspace',
-    lead: 'Your wallet signs a short message to show that the address is yours. It is free and cannot move your money.',
-    with: (wallet: string) => `Continue with ${wallet}`,
-    legacyWallet: 'your wallet',
+    lead: 'Connect your Hedera wallet and sign a short message to show the account is yours. It is free and cannot move your money.',
+    connect: 'Connect HashPack',
+    connectHint:
+      'Without the HashPack extension, a code opens. Scan it with the HashPack app or another Hedera wallet. On a phone, choose your wallet app from the list.',
     waiting: 'Continue in your wallet.',
-    noWallet:
-      'No wallet was found. Install one, or open this page in the browser of your wallet app.',
-    openApp: 'Open in MetaMask',
-    getWallet: 'Get MetaMask',
+    getWallet: 'Get HashPack',
     declined: 'You declined the request in your wallet. Nothing was signed.',
+    closed: 'The wallet window was closed. Nothing was signed.',
     walletError: 'Your wallet did not answer. Unlock it and try again.',
     out: 'Sign out',
   },
@@ -408,7 +407,15 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   payment: {
     title: 'Pay to start the repair',
     lead: 'This is the total price. The repair starts as soon as the payment is confirmed on the ledger.',
-    steps: 'Send exactly this amount from any Hedera wallet and include the memo.',
+    pay: 'Pay with HashPack',
+    payHint: 'Your wallet shows the amount, LastRow’s account and the memo. Approve it there.',
+    sent: 'Payment sent. Waiting for the ledger to confirm it. Do not pay again.',
+    declined: 'You declined the payment in your wallet. Nothing was sent.',
+    walletError:
+      'Your wallet did not send the payment. Unlock it and try again, or pay from another wallet below.',
+    manual: 'Pay from an exchange or another wallet',
+    steps:
+      'Send exactly this amount and include the memo, or the payment cannot be matched to this job.',
     amount: 'Amount',
     to: 'To account',
     memo: 'Memo',
@@ -431,12 +438,12 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   },
   settings: {
     title: 'Settings',
-    wallet: 'Signed-in wallet',
+    wallet: 'Signed-in Hedera account',
     data: 'Manage your data',
     export: 'Download your data',
     remove: 'Delete your account',
     removeNote:
-      'Deleting your account removes your wallet address, jobs, files and reports. Payment records are kept, and public ledger entries cannot be erased.',
+      'Deleting your account removes your Hedera account ID, jobs, files and reports. Payment records are kept, and public ledger entries cannot be erased.',
     removeConfirm: 'Delete your account and every file in it? This cannot be undone.',
   },
   keys: {

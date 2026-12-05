@@ -11,13 +11,13 @@ const SECRET = Array.from(
   { length: 32 },
   () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[randomInt(32)],
 ).join('')
-const OPERATOR = createWallet().address
+const OPERATOR = createWallet().account
 const sql = connect(process.env.DATABASE_URL ?? '')
 let api: ChildProcess
 
-async function signIn(address: string) {
+async function signIn(account: string) {
   const token = randomUUID()
-  const [user] = await sql`insert into users ${sql({ address })} returning id`
+  const [user] = await sql`insert into users ${sql({ account })} returning id`
   const hash = Buffer.from(sha256(token), 'hex')
   await sql`insert into sessions ${sql({ token_hash: hash, user_id: user?.id })}`
   const headers = { cookie: `__Host-session=${token}`, 'content-type': 'application/json' }
@@ -36,7 +36,7 @@ beforeAll(async () => {
   const env = {
     ...process.env,
     PORT: '4400',
-    OPERATOR_ADDRESSES: OPERATOR,
+    OPERATOR_ACCOUNTS: OPERATOR,
     OPERATOR_SECRET: SECRET,
   }
   api = spawn('node', ['server/src/api.ts'], { env, stdio: ['ignore', 'ignore', 'inherit'] })
@@ -52,7 +52,7 @@ test('computes the code of the RFC 6238 test vector', () => {
 })
 
 test('admits only a listed person with a fresh code, for a limited time', async () => {
-  const stranger = await signIn(createWallet().address)
+  const stranger = await signIn(createWallet().account)
   expect((await stranger.call('/session', 'POST', { code: currentCode() })).status).toBe(403)
 
   const operator = await signIn(OPERATOR)
@@ -64,7 +64,7 @@ test('admits only a listed person with a fresh code, for a limited time', async 
   expect((await operator.call('/pauses/purchases', 'PUT', { isPaused: true })).status).toBe(204)
   const state = (await (await operator.call('')).json()) as { pauses: string[]; history: object[] }
   expect(state.pauses).toEqual(['purchases'])
-  expect(state.history[0]).toMatchObject({ address: OPERATOR, action: 'paused purchases' })
+  expect(state.history[0]).toMatchObject({ account: OPERATOR, action: 'paused purchases' })
   await operator.call('/pauses/purchases', 'PUT', { isPaused: false })
 
   await operator.expire()

@@ -34,8 +34,8 @@ An accounting file and a public ledger describe the same account and disagree. L
 - **Fees.** Transfer lists already contain the fee. It is labelled, never added. When an Ethereum sender and relayer may share it, the record goes to review.
 - **Books anyone can check.** The journal is published to a Hedera topic. The agent page reads the agent's own account with the customer engine, so its figures come from the ledger and not from the database.
 - **Identity bound by the account memo.** An HCS-14 identifier is only a hash of public facts. The memo, which only the account's key can set, ties it to the account.
-- **Operator access needs two things.** A listed wallet address and a one-time authenticator code open the operator site for 15 minutes. It can ask for a refund, but the signer still decides.
-- **Sign-in by wallet.** A signed message proves who owns an address. It needs no passwords, emails or third-party service. WalletConnect was rejected because its licence is not permissive and its traffic must pass through one company.
+- **Operator access needs two things.** A listed Hedera account and a one-time authenticator code open the operator site for 15 minutes. It can ask for a refund, but the signer still decides.
+- **Sign-in and payment with a Hedera wallet.** A message signed as HIP-820 describes proves who holds an account, checked against the key the Mirror Node reports for it now. The same wallet then pays in one approval, memo included, so nothing is copied by hand. Wallets connect through WalletConnect, pinned to 2.21.8, its last Apache-2.0 release; later releases carry a restrictive licence. Its traffic passes through Reown's relay, which is the price of reaching HashPack on both computers and phones. MetaMask sign-in was dropped because an Ethereum wallet cannot pay with a Hedera memo. A transfer with the memo from any wallet or exchange still works, and agents keep paying with x402.
 
 ## Defaults applied
 
@@ -43,7 +43,7 @@ UUIDv7 public IDs, `timestamptz` in UTC, hard deletes, server-side sessions in a
 
 ## To verify
 
-The Koinly column names come from its published article. A real import into a separate wallet has not been run yet.
+The Koinly column names come from its published article. A corrected file was imported into Koinly by hand on 2026-12-05 and all 14 transactions were added.
 
 ## Not planned
 
