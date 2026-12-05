@@ -570,22 +570,27 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     note: 'Uncertain corrections are left out. Import the file into a new, separate wallet first and compare the balances.',
     koinly: {
       title: 'Export to Koinly',
+      lead: 'Koinly does not let other apps add transactions, so you drop the file in yourself. LastRow saves the file and opens the right Koinly page.',
+      setupTitle: 'First export',
       setup: [
-        'The button saves the corrected file and opens the Koinly wallet list, filtered to Hedera.',
-        'In Koinly, add a Hedera (HBAR) wallet, open it and choose Import from file. Drop the file in and choose Import.',
-        'Copy the address of that Koinly upload page and paste it below. Next time the button opens it for you.',
+        'Choose Export to Koinly. LastRow saves the corrected file and opens Koinly at its Hedera wallets.',
+        'In Koinly, add a Hedera (HBAR) wallet. Open it, choose Import from file, drop the file in and choose Import.',
+        'Stay on that Koinly page. Copy the address from your browser’s address bar and paste it below.',
       ],
       ready: [
-        'The button saves the corrected file and opens your Koinly upload page.',
+        'Choose Export to Koinly. LastRow saves the corrected file and opens your Koinly upload page.',
         'Drop the file in and choose Import. Koinly takes files up to 10 MB.',
       ],
       page: (account: string) =>
-        account ? `Koinly upload page for ${account}` : 'Koinly upload page',
+        account ? `Your Koinly upload page for ${account}` : 'Your Koinly upload page',
+      pageHelp:
+        'Koinly gives every wallet its own address, so LastRow cannot know yours until you paste it once. After that, Export to Koinly opens it directly.',
       pageHint: 'https://app.koinly.io/p/wallets/…/upload',
       save: 'Save page',
+      saved: 'Koinly upload page saved in this browser',
       change: 'Change Koinly page',
       invalid:
-        'Paste the address of a Koinly upload page. It starts with https://app.koinly.io/p/wallets/ and ends with /upload.',
+        'This is not a Koinly upload page. Copy the address of the Koinly page where you dropped the file. It starts with https://app.koinly.io/p/wallets/ and ends with /upload.',
       action: (account: string) => (account ? `Export ${account} to Koinly` : 'Export to Koinly'),
     },
     corrected: (account: string) =>
