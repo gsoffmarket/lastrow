@@ -41,7 +41,7 @@ export function SiteFooter() {
             </ul>
           </nav>
         ))}
-        <div className="col-span-full flex flex-col gap-x-6 bg-exception px-6 py-3 text-canvas md:flex-row md:items-center md:justify-between lg:px-8">
+        <div className="col-span-full flex flex-col gap-x-6 bg-bone px-6 py-3 text-canvas md:flex-row md:items-center md:justify-between lg:px-8">
           <p className="py-2">{text.legal}</p>
           <a
             href="#top"

@@ -2,6 +2,7 @@
 import { formatHbar, useApi } from '../client.ts'
 import { copy } from '../copy.ts'
 import { ErrorNote, Status } from '../status.tsx'
+import { Loading } from '../wordmark.tsx'
 
 const text = copy.agent
 const ROWS = Object.keys(text.rows) as (keyof typeof text.rows)[]
@@ -27,7 +28,7 @@ export default function AgentPage() {
       <p className="mt-4 max-w-[65ch] text-base leading-normal text-stone">{text.lead}</p>
       <div className="mt-8">
         <ErrorNote message={error} onRetry={load} />
-        {!agent && !error && <p className="text-stone">{text.loading}</p>}
+        {!agent && !error && <Loading>{text.loading}</Loading>}
         {agent && <Books agent={agent} />}
       </div>
     </>

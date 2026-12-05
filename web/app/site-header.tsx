@@ -81,7 +81,7 @@ export function SiteHeader() {
             id="site-menu"
             popover="auto"
             onToggle={(event) => setOpen(event.newState === 'open')}
-            className="inset-x-0 top-16 m-0 w-full border-line border-b bg-canvas px-6 text-bone md:hidden"
+            className="inset-x-0 top-16 m-0 w-full -translate-y-2 border-line border-b bg-canvas px-6 text-bone opacity-0 transition-[opacity,translate,display,overlay] transition-discrete open:translate-y-0 open:opacity-100 md:hidden starting:open:-translate-y-2 starting:open:opacity-0"
           >
             {links.map(([href, name]) => (
               <Link
