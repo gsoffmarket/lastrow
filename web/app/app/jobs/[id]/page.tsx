@@ -1,9 +1,10 @@
 'use client'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   describeEvent,
+  Failure,
   formatHbar,
   formatPeriod,
   type Job,
@@ -15,6 +16,7 @@ import {
 } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
 import { CopyButton } from '../../../copy-button.tsx'
+import { connectWallet, isRejection, prepareWallets } from '../../../hedera.ts'
 import { ErrorNote, Status } from '../../../status.tsx'
 import { Loading } from '../../../wordmark.tsx'
 import { MappingForm } from './mapping.tsx'
@@ -152,32 +154,68 @@ function Progress({ job }: { job: Job }) {
   )
 }
 
+/**
+ * PaymentStep asks the connected Hedera wallet to send the payment, memo included, so nothing is
+ * copied by hand. Paying from an exchange or any other wallet still works with the details below.
+ */
 function PaymentStep({ payment }: { payment: Payment }) {
   const text = copy.payment
+  const { isBusy, error, run } = useAction()
+  const [isSent, setSent] = useState(false)
+  useEffect(() => prepareWallets(payment.network), [payment.network])
+
+  const pay = () =>
+    run(async () => {
+      const ask = <T,>(answer: Promise<T>) =>
+        answer.catch((reason: unknown) => {
+          throw new Failure(isRejection(reason) ? text.declined : text.walletError)
+        })
+      const wallet = await ask(connectWallet(payment.network))
+      await ask(wallet.pay({ to: payment.pay_to, tinybars: payment.tinybars, memo: payment.memo }))
+      setSent(true)
+    })
+
   return (
     <>
       <h1 className="heading">{text.title}</h1>
       <p className="mt-4 text-base text-stone">{text.lead}</p>
       <div className="panel mt-8 max-w-xl p-4 md:p-6">
-        <p>{text.steps}</p>
-        <dl className="mt-6 grid grid-cols-[auto_1fr_auto] items-center gap-x-4 md:gap-x-6 gap-y-4 tabular-nums">
+        <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 tabular-nums">
           <dt className="text-stone">{text.amount}</dt>
-          <dd className="col-span-2 select-all md:text-xl">{formatHbar(payment.tinybars)}</dd>
-          <dt className="text-stone">{text.to}</dt>
-          <dd className="select-all md:text-xl">{payment.pay_to}</dd>
-          <dd>
-            <CopyButton value={payment.pay_to} label={text.to} />
-          </dd>
-          <dt className="text-stone">{text.memo}</dt>
-          <dd className="select-all break-all font-mono md:text-xl">{payment.memo}</dd>
-          <dd>
-            <CopyButton value={payment.memo} label={text.memo} />
-          </dd>
+          <dd className="select-all text-xl">{formatHbar(payment.tinybars)}</dd>
         </dl>
+        <div className="mt-6 grid gap-2">
+          <button
+            type="button"
+            className="button button-primary w-full sm:w-fit"
+            disabled={isBusy || isSent || payment.status !== 'awaiting'}
+            onClick={pay}
+          >
+            {text.pay}
+          </button>
+          <p className="text-stone">{text.payHint}</p>
+          <ErrorNote message={error} />
+        </div>
+        <details className="mt-6 border-line border-t pt-4">
+          <summary className="cursor-pointer text-base">{text.manual}</summary>
+          <p className="mt-3">{text.steps}</p>
+          <dl className="mt-4 grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-4 tabular-nums md:gap-x-6">
+            <dt className="text-stone">{text.to}</dt>
+            <dd className="select-all">{payment.pay_to}</dd>
+            <dd>
+              <CopyButton value={payment.pay_to} label={text.to} />
+            </dd>
+            <dt className="text-stone">{text.memo}</dt>
+            <dd className="select-all break-all font-mono">{payment.memo}</dd>
+            <dd>
+              <CopyButton value={payment.memo} label={text.memo} />
+            </dd>
+          </dl>
+        </details>
       </div>
       <div className="mt-6 space-y-2" aria-live="polite">
         <Status kind={payment.status === 'mismatch' ? 'blocked' : 'live'}>
-          {text.states[payment.status]}
+          {isSent && payment.status === 'awaiting' ? text.sent : text.states[payment.status]}
         </Status>
         {payment.network === 'testnet' && <p className="text-stone">{text.testnet}</p>}
       </div>

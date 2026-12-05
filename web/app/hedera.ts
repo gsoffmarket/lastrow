@@ -20,6 +20,8 @@ export interface Wallet {
   account: string
   /** signMessage returns the base64 SignatureMap of a HIP-820 message signature. */
   signMessage(message: string): Promise<string>
+  /** pay sends tinybars with a memo and returns the transaction ID once the network accepts it. */
+  pay(transfer: { to: string; tinybars: string; memo: string }): Promise<string>
 }
 
 let connector: Promise<DAppConnector> | undefined
@@ -83,6 +85,17 @@ export async function connectWallet(network: Network): Promise<Wallet> {
         message,
       })) as unknown as { signatureMap: string }
       return answer.signatureMap
+    },
+    async pay({ to, tinybars, memo }) {
+      const { Hbar, TransferTransaction } = await import('@hiero-ledger/sdk')
+      const amount = Hbar.fromTinybars(tinybars)
+      const transfer = new TransferTransaction()
+        .addHbarTransfer(account, amount.negated())
+        .addHbarTransfer(to, amount)
+        .setTransactionMemo(memo)
+      await transfer.freezeWithSigner(signer)
+      const response = await transfer.executeWithSigner(signer)
+      return response.transactionId.toString()
     },
   }
 }

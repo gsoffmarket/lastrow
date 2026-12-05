@@ -407,7 +407,15 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   payment: {
     title: 'Pay to start the repair',
     lead: 'This is the total price. The repair starts as soon as the payment is confirmed on the ledger.',
-    steps: 'Send exactly this amount from any Hedera wallet and include the memo.',
+    pay: 'Pay with HashPack',
+    payHint: 'Your wallet shows the amount, LastRow’s account and the memo. Approve it there.',
+    sent: 'Payment sent. Waiting for the ledger to confirm it. Do not pay again.',
+    declined: 'You declined the payment in your wallet. Nothing was sent.',
+    walletError:
+      'Your wallet did not send the payment. Unlock it and try again, or pay from another wallet below.',
+    manual: 'Pay from an exchange or another wallet',
+    steps:
+      'Send exactly this amount and include the memo, or the payment cannot be matched to this job.',
     amount: 'Amount',
     to: 'To account',
     memo: 'Memo',
