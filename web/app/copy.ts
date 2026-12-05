@@ -312,6 +312,7 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     waiting: 'Continue in your wallet.',
     noWallet:
       'No wallet was found. Install one, or open this page in the browser of your wallet app.',
+    openApp: 'Open in MetaMask',
     getWallet: 'Get MetaMask',
     declined: 'You declined the request in your wallet. Nothing was signed.',
     walletError: 'Your wallet did not answer. Unlock it and try again.',

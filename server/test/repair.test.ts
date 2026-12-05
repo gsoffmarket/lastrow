@@ -208,11 +208,11 @@ test('keeps two accounts apart when they share transactions', async () => {
 test('lets a customer find, cancel and erase their work', async () => {
   const call = await signIn()
   const scope = `network=mainnet&account=${ACCOUNT}&from=${FROM}&to=${TO}&fileName=Spring%20books.csv`
-  const created = await call(`/v1/jobs?${scope}`, {
-    method: 'POST',
-    headers: { 'content-type': 'text/csv' },
-    body: 'Date,Sent Amount,Sent Currency\n2026-11-18 10:00:00,25,HBAR\n',
-  })
+  const upload = (body: string) =>
+    call(`/v1/jobs?${scope}`, { method: 'POST', headers: { 'content-type': 'text/csv' }, body })
+  const header = 'Date,Sent Amount,Sent Currency\n'
+  expect((await upload(header)).status).toBe(422)
+  const created = await upload(`${header}2026-11-18 10:00:00,25,HBAR\n`)
   const { id } = await read<{ id: string }>(created)
   const found = async (query: string) =>
     (await read<{ jobs: object[] }>(call(`/v1/jobs?${query}`))).jobs.length

@@ -335,6 +335,10 @@ function fileLabel(name: string): string {
     : copy.report.files[name as keyof typeof copy.report.files]
 }
 
+/** correctedFirst puts the files to import before the ones that explain them. */
+const correctedFirst = (a: string, b: string) =>
+  Number(b.startsWith('corrected')) - Number(a.startsWith('corrected'))
+
 function Reports({ job }: { job: Job }) {
   if (job.reports.length === 0) return null
   return (
@@ -345,7 +349,7 @@ function Reports({ job }: { job: Job }) {
         <div key={report.version} className="mt-6">
           <h3 className="label">{copy.report.version(report.version)}</h3>
           <ul className="mt-2 flex flex-wrap gap-2">
-            {report.files.map((name) => (
+            {report.files.toSorted(correctedFirst).map((name) => (
               <li key={name}>
                 <a
                   className="button"

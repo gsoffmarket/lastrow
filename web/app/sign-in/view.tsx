@@ -17,6 +17,11 @@ function enterWorkspace(): void {
   location.replace(next?.startsWith('/app/') ? next : '/app')
 }
 
+/** openInWalletApp opens this page inside MetaMask, because a phone browser cannot reach a wallet app. */
+function openInWalletApp(): void {
+  location.assign(`https://link.metamask.io/dapp/${location.host}${location.pathname}`)
+}
+
 export default function SignIn() {
   const { value: session } = useSession()
   const wallets = useWallets()
@@ -61,8 +66,15 @@ export default function SignIn() {
           ))}
         </div>
       ) : (
-        <div className="panel space-y-4 p-6">
-          <p>{text.noWallet}</p>
+        <div className="panel flex flex-wrap gap-3 p-6">
+          <p className="w-full">{text.noWallet}</p>
+          <button
+            type="button"
+            className="button button-primary hidden pointer-coarse:inline-flex"
+            onClick={openInWalletApp}
+          >
+            {text.openApp}
+          </button>
           <a className="button" href="https://metamask.io/download" rel="noreferrer">
             {text.getWallet}
           </a>

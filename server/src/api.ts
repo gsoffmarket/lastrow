@@ -406,16 +406,25 @@ app.post(
     const [from, to] = [new Date(request.query.from), new Date(request.query.to)]
     const days = (to.getTime() - from.getTime()) / 86_400_000
     if (days <= 0 || days > PERIOD_DAYS_MAX) {
-      throw new ApiError(422, 'SCOPE_LIMIT', `Choose a period of 1 to ${PERIOD_DAYS_MAX} days.`)
+      throw new ApiError(
+        422,
+        'SCOPE_LIMIT',
+        `The last day must not be before the first, and the period can be up to ${PERIOD_DAYS_MAX} days.`,
+      )
     }
     if (to.getTime() > Date.now() - SETTLE_MS) {
-      throw new ApiError(422, 'SCOPE_LIMIT', 'Choose a period that ended at least 5 minutes ago.')
+      throw new ApiError(
+        422,
+        'SCOPE_LIMIT',
+        'This period is not over yet. Choose yesterday or earlier as the last day.',
+      )
     }
     if (!Buffer.isBuffer(request.body)) {
       throw new ApiError(415, 'INVALID_CSV', 'Send the file as text/csv.')
     }
     try {
-      readTable(request.body)
+      const { records } = readTable(request.body)
+      if (records.length === 0) throw new StatementError('The file has column names but no rows.')
     } catch (error) {
       if (error instanceof StatementError) throw new ApiError(422, 'INVALID_CSV', error.message)
       throw error

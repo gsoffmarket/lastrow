@@ -79,12 +79,12 @@ export class StatementError extends Error {}
 
 /** readTable parses CSV bytes without interpreting any value. */
 export function readTable(bytes: Uint8Array): Table {
-  if (bytes.byteLength > MAX_FILE_BYTES) throw new StatementError('the file is larger than 20 MiB')
+  if (bytes.byteLength > MAX_FILE_BYTES) throw new StatementError('The file is larger than 20 MiB.')
   let text: string
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
-    throw new StatementError('the file is not UTF-8 text; export it again as CSV UTF-8')
+    throw new StatementError('This is not a readable text file. Export it again as CSV UTF-8.')
   }
   const firstLine = text.slice(0, text.search(/\r?\n|$/))
   const delimiter = [',', ';', '\t'].reduce((best, candidate) =>
@@ -101,14 +101,18 @@ export function readTable(bytes: Uint8Array): Table {
       to: MAX_ROWS + 2,
     })
   } catch (error) {
-    throw new StatementError(`the file is not valid CSV: ${(error as Error).message}`)
+    throw new StatementError(`The file is not valid CSV. ${(error as Error).message}`)
   }
   const header = (records.shift() ?? []).map((name) => name.trim())
-  if (header.length < 2) throw new StatementError('the file has no header row with named columns')
+  if (header.length < 2)
+    throw new StatementError(
+      'The first row of the file must name its columns, such as Date and Sent Amount.',
+    )
   const repeated = header.find((name, i) => name !== '' && header.indexOf(name) !== i)
-  if (repeated) throw new StatementError(`the column "${repeated}" appears more than once`)
+  if (repeated)
+    throw new StatementError(`The column "${repeated}" appears more than once. Rename one of them.`)
   if (records.length > MAX_ROWS) {
-    throw new StatementError(`the file has more than ${MAX_ROWS} rows; split it by date`)
+    throw new StatementError(`The file has more than ${MAX_ROWS} rows. Split it by date.`)
   }
   return { header, records }
 }
