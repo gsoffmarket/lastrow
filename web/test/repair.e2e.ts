@@ -62,12 +62,13 @@ test('a customer repairs a file from sign-in to download', async ({ page }) => {
 
   const upload = 'https://app.koinly.io/p/wallets/CE2A2DF0D4A38DC7/upload'
   await page
-    .getByLabel('Koinly upload page')
+    .getByLabel('Your Koinly upload page')
     .fill('https://example.com/p/wallets/CE2A2DF0D4A38DC7/upload')
   await page.getByRole('button', { name: 'Save page' }).click()
-  await expect(page.getByText('Paste the address of a Koinly upload page.')).toBeVisible()
-  await page.getByLabel('Koinly upload page').fill(`${upload}?tab=1`)
+  await expect(page.getByText('This is not a Koinly upload page.', { exact: false })).toBeVisible()
+  await page.getByLabel('Your Koinly upload page').fill(`${upload}?tab=1`)
   await page.getByRole('button', { name: 'Save page' }).click()
   await page.reload()
+  await expect(page.getByText(upload)).toBeVisible()
   await exportTo(upload)
 })

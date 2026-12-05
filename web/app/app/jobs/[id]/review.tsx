@@ -424,6 +424,8 @@ function KoinlyExport({ jobId, report }: { jobId: string; report: Job['reports']
   return (
     <section className="mt-6 border-line border-y py-6">
       <h3 className="text-base">{koinly.title}</h3>
+      <p className="mt-2 max-w-[75ch] text-stone">{koinly.lead}</p>
+      {!isReady && <h4 className="label mt-4">{koinly.setupTitle}</h4>}
       <ol className="mt-2 max-w-[75ch] list-decimal space-y-1 pl-5 text-stone">
         {(isReady ? koinly.ready : koinly.setup).map((step) => (
           <li key={step}>{step}</li>
@@ -444,16 +446,22 @@ function KoinlyExport({ jobId, report }: { jobId: string; report: Job['reports']
                 >
                   {koinly.action(account)}
                 </a>
-                {page && (
-                  <button
-                    type="button"
-                    className="min-h-11 text-stone underline underline-offset-4 hover:text-chalk"
-                    onClick={() => forget(account)}
-                  >
-                    {koinly.change}
-                  </button>
-                )}
               </div>
+              {page && (
+                <div className="grid gap-1">
+                  <Status kind="confirmed">{koinly.saved}</Status>
+                  <div className="flex flex-wrap items-center gap-x-4">
+                    <span className="break-all font-mono text-sm text-stone">{page}</span>
+                    <button
+                      type="button"
+                      className="min-h-11 text-stone underline underline-offset-4 hover:text-chalk"
+                      onClick={() => forget(account)}
+                    >
+                      {koinly.change}
+                    </button>
+                  </div>
+                </div>
+              )}
               {!page && (
                 <KoinlyPageForm account={account} onSave={(saved) => save(account, saved)} />
               )}
@@ -482,7 +490,7 @@ function KoinlyPageForm({ account, onSave }: { account: string; onSave: (page: s
         onSave(page)
       }}
     >
-      <Field label={koinly.page(account)} error={error}>
+      <Field label={koinly.page(account)} hint={koinly.pageHelp} error={error}>
         {(control) => (
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
