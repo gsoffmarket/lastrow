@@ -47,9 +47,27 @@ test('a customer repairs a file from sign-in to download', async ({ page }) => {
   await page.getByRole('button', { name: 'Accept correction' }).click()
   await expect(page.getByText('Correction accepted')).toBeVisible()
   await page.getByRole('button', { name: 'Create repaired file' }).click()
-  const koinly = page.waitForEvent('popup')
-  const download = page.waitForEvent('download')
-  await page.getByRole('link', { name: 'Export to Koinly' }).click()
-  await (await koinly).close()
-  expect((await download).suggestedFilename()).toBe('corrected-history.csv')
+  // Koinly itself is never contacted; only the address each export opens matters here.
+  await page.context().route('https://app.koinly.io/**', (route) => route.fulfill({ body: '' }))
+  const exportTo = async (address: string) => {
+    const koinly = page.waitForEvent('popup')
+    const download = page.waitForEvent('download')
+    await page.getByRole('link', { name: 'Export to Koinly' }).click()
+    const popup = await koinly
+    expect(popup.url()).toBe(address)
+    await popup.close()
+    expect((await download).suggestedFilename()).toBe('corrected-history.csv')
+  }
+  await exportTo('https://app.koinly.io/p/wallets/select?search=hedera')
+
+  const upload = 'https://app.koinly.io/p/wallets/CE2A2DF0D4A38DC7/upload'
+  await page
+    .getByLabel('Koinly upload page')
+    .fill('https://example.com/p/wallets/CE2A2DF0D4A38DC7/upload')
+  await page.getByRole('button', { name: 'Save page' }).click()
+  await expect(page.getByText('Paste the address of a Koinly upload page.')).toBeVisible()
+  await page.getByLabel('Koinly upload page').fill(`${upload}?tab=1`)
+  await page.getByRole('button', { name: 'Save page' }).click()
+  await page.reload()
+  await exportTo(upload)
 })

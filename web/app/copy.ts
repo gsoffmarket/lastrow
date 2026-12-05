@@ -570,11 +570,22 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     note: 'Uncertain corrections are left out. Import the file into a new, separate wallet first and compare the balances.',
     koinly: {
       title: 'Export to Koinly',
-      steps: [
-        'The button saves the corrected file and opens Koinly in a new tab.',
-        'In Koinly, open Wallets, choose Add Wallet, find your wallet and choose Import using file.',
+      setup: [
+        'The button saves the corrected file and opens the Koinly wallet list, filtered to Hedera.',
+        'In Koinly, add a Hedera (HBAR) wallet, open it and choose Import from file. Drop the file in and choose Import.',
+        'Copy the address of that Koinly upload page and paste it below. Next time the button opens it for you.',
+      ],
+      ready: [
+        'The button saves the corrected file and opens your Koinly upload page.',
         'Drop the file in and choose Import. Koinly takes files up to 10 MB.',
       ],
+      page: (account: string) =>
+        account ? `Koinly upload page for ${account}` : 'Koinly upload page',
+      pageHint: 'https://app.koinly.io/p/wallets/…/upload',
+      save: 'Save page',
+      change: 'Change Koinly page',
+      invalid:
+        'Paste the address of a Koinly upload page. It starts with https://app.koinly.io/p/wallets/ and ends with /upload.',
       action: (account: string) => (account ? `Export ${account} to Koinly` : 'Export to Koinly'),
     },
     corrected: (account: string) =>
