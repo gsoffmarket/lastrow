@@ -45,15 +45,15 @@ flowchart LR
 
 ## Key features
 
-| Area           | Capability                                                                                           |
-| -------------- | ---------------------------------------------------------------------------------------------------- |
-| Import         | Koinly column names detected, any other CSV mapped by hand, for up to ten accounts at once           |
-| Reconciliation | Missing, repeated, conflicting and off-chain records, with fees, rewards and proven trades separated |
-| Evidence       | Every change links to its transaction, and raw ledger responses are stored with checksums            |
-| Export         | Corrected CSV, change report, unresolved records and an evidence manifest, versioned                 |
+| Area           | Capability                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| Import         | Koinly column names detected, any other CSV mapped by hand, for up to ten accounts at once                   |
+| Reconciliation | Missing, repeated, conflicting and off-chain records, with fees, rewards and proven trades separated         |
+| Evidence       | Every change links to its transaction, and raw ledger responses are stored with checksums                    |
+| Export         | Corrected CSV, change report, unresolved records and an evidence manifest, versioned                         |
 | Payments       | x402 for agents, one approval in HashPack, or a memo transfer from any wallet, credited only from the ledger |
-| Agent economy  | Buys AI calls within a budget, refunds the payer, and publishes its books on Hedera                  |
-| Privacy        | Public history only. The wallet signs in and pays, and files can be deleted at any time            |
+| Agent economy  | Buys AI calls within a budget, refunds the payer, and publishes its books on Hedera                          |
+| Privacy        | Public history only. The wallet signs in and pays, and files can be deleted at any time                      |
 
 ## Verified results
 
