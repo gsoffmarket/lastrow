@@ -72,3 +72,24 @@ test('a customer repairs a file from sign-in to download', async ({ page }) => {
   await expect(page.getByText(upload)).toBeVisible()
   await exportTo(upload)
 })
+
+test('a phone wallet browser that only sets window.ethereum can sign in', async ({ page }) => {
+  const wallet = createWallet()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.exposeFunction('signWithTestWallet', (hex: string) =>
+    wallet.sign(Buffer.from(hex.slice(2), 'hex').toString()),
+  )
+  // Sets the provider the way some in-app wallet browsers do, without announcing it.
+  await page.addInitScript((address) => {
+    const request = ({ method, params }: { method: string; params: string[] }) =>
+      method === 'personal_sign'
+        ? (window as unknown as { signWithTestWallet(hex: string): unknown }).signWithTestWallet(
+            params[0] ?? '',
+          )
+        : Promise.resolve([address])
+    Object.assign(window, { ethereum: { request } })
+  }, wallet.address)
+  await page.goto('/sign-in?next=/app/jobs/new')
+  await page.getByRole('button', { name: 'Continue with your wallet' }).click()
+  await expect(page).toHaveURL(/\/app\/jobs\/new$/)
+})

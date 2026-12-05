@@ -309,6 +309,7 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     title: 'Sign in to your repair workspace',
     lead: 'Your wallet signs a short message to show that the address is yours. It is free and cannot move your money.',
     with: (wallet: string) => `Continue with ${wallet}`,
+    legacyWallet: 'your wallet',
     waiting: 'Continue in your wallet.',
     noWallet:
       'No wallet was found. Install one, or open this page in the browser of your wallet app.',
