@@ -1,26 +1,45 @@
 'use client'
 import { useEffect, useState } from 'react'
 
-/** Wallet is a browser wallet that announced itself with EIP-6963. */
+/** Wallet is a browser wallet, found through EIP-6963 or the older window.ethereum. */
 export interface Wallet {
   info: { uuid: string; name: string }
   provider: { request(call: { method: string; params?: string[] }): Promise<unknown> }
 }
 
-/** useWallets lists the wallets installed in this browser. */
-export function useWallets(): Wallet[] {
-  const [wallets, setWallets] = useState<Wallet[]>([])
+// Some in-app wallet browsers only set window.ethereum and never announce themselves, so after
+// this wait that provider is used if nothing announced.
+const LEGACY_WAIT_MS = 400
+
+/**
+ * useWallets lists the wallets in this browser, or null while it is still listening for them.
+ * legacyName names a wallet found only through window.ethereum, which says nothing about itself.
+ */
+export function useWallets(legacyName: string): Wallet[] | null {
+  const [wallets, setWallets] = useState<Wallet[] | null>(null)
   useEffect(() => {
     const add = (event: Event) => {
       const wallet = (event as CustomEvent<Wallet>).detail
       setWallets((known) =>
-        known.some(({ info }) => info.uuid === wallet.info.uuid) ? known : [...known, wallet],
+        known?.some(({ info }) => info.uuid === wallet.info.uuid)
+          ? known
+          : [...(known ?? []), wallet],
       )
     }
     addEventListener('eip6963:announceProvider', add)
     dispatchEvent(new Event('eip6963:requestProvider'))
-    return () => removeEventListener('eip6963:announceProvider', add)
-  }, [])
+    const legacy = setTimeout(() => {
+      const provider = (window as { ethereum?: Wallet['provider'] }).ethereum
+      const found = provider
+        ? [{ info: { uuid: 'window.ethereum', name: legacyName }, provider }]
+        : []
+      setWallets((known) => (known?.length ? known : found))
+    }, LEGACY_WAIT_MS)
+    return () => {
+      clearTimeout(legacy)
+      removeEventListener('eip6963:announceProvider', add)
+    }
+  }, [legacyName])
   return wallets
 }
 

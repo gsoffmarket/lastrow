@@ -19,12 +19,14 @@ function enterWorkspace(): void {
 
 /** openInWalletApp opens this page inside MetaMask, because a phone browser cannot reach a wallet app. */
 function openInWalletApp(): void {
-  location.assign(`https://link.metamask.io/dapp/${location.host}${location.pathname}`)
+  location.assign(
+    `https://link.metamask.io/dapp/${location.host}${location.pathname}${location.search}`,
+  )
 }
 
 export default function SignIn() {
   const { value: session } = useSession()
-  const wallets = useWallets()
+  const wallets = useWallets(text.legacyWallet)
   const { isBusy, error, run } = useAction()
   useEffect(() => {
     if (session?.address) enterWorkspace()
@@ -51,7 +53,7 @@ export default function SignIn() {
     <div className="mx-auto flex max-w-sm flex-col gap-8 py-8">
       <h1 className="heading">{text.title}</h1>
       <p className="text-base leading-normal text-stone">{text.lead}</p>
-      {wallets.length > 0 ? (
+      {wallets === null ? null : wallets.length > 0 ? (
         <div className="grid gap-3">
           {wallets.map((wallet) => (
             <button
