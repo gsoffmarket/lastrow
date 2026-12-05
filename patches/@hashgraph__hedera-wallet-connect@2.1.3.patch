@@ -1,0 +1,13 @@
+diff --git a/dist/lib/dapp/index.js b/dist/lib/dapp/index.js
+index c5e201f6ae6ffb227e1fabc84ce1fffbcb1faa68..ca61d6fd56c1191e04d4002ff737340a8e7b73b2 100644
+--- a/dist/lib/dapp/index.js
++++ b/dist/lib/dapp/index.js
+@@ -101,7 +101,7 @@ export class DAppConnector {
+             }
+             this.walletConnectClient = await SignClient.init({
+                 logger,
+-                relayUrl: 'wss://relay.walletconnect.com',
++                relayUrl: 'wss://relay.walletconnect.org',
+                 projectId: this.projectId,
+                 metadata: this.dAppMetadata,
+             });

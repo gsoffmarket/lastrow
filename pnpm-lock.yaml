@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: false
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@hashgraph/hedera-wallet-connect@2.1.3':
+    hash: 4d10b063da57ae0c74c5648aaf5900d1e7b9a9c0fabe04f282ea3c2f3d17a899
+    path: patches/@hashgraph__hedera-wallet-connect@2.1.3.patch
+
 importers:
 
   .:
@@ -85,7 +90,7 @@ importers:
     dependencies:
       '@hashgraph/hedera-wallet-connect':
         specifier: 2.1.3
-        version: 2.1.3(@hiero-ledger/proto@2.25.0(ansi-regex@6.2.2)(ansi-styles@6.2.3)(debug@4.4.1)(protobufjs@7.5.4)(strip-ansi@7.1.2))(@hiero-ledger/sdk@2.79.0)(@walletconnect/modal@2.7.0(@types/react@19.3.3)(react@19.3.1))(ethers@6.16.0)
+        version: 2.1.3(patch_hash=4d10b063da57ae0c74c5648aaf5900d1e7b9a9c0fabe04f282ea3c2f3d17a899)(@hiero-ledger/proto@2.25.0(ansi-regex@6.2.2)(ansi-styles@6.2.3)(debug@4.4.1)(protobufjs@7.5.4)(strip-ansi@7.1.2))(@hiero-ledger/sdk@2.79.0)(@walletconnect/modal@2.7.0(@types/react@19.3.3)(react@19.3.1))(ethers@6.16.0)
       '@hiero-ledger/proto':
         specifier: 2.25.0
         version: 2.25.0(ansi-regex@6.2.2)(ansi-styles@6.2.3)(debug@4.4.1)(protobufjs@7.5.4)(strip-ansi@7.1.2)
@@ -2737,7 +2742,7 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
-  '@hashgraph/hedera-wallet-connect@2.1.3(@hiero-ledger/proto@2.25.0(ansi-regex@6.2.2)(ansi-styles@6.2.3)(debug@4.4.1)(protobufjs@7.5.4)(strip-ansi@7.1.2))(@hiero-ledger/sdk@2.79.0)(@walletconnect/modal@2.7.0(@types/react@19.3.3)(react@19.3.1))(ethers@6.16.0)':
+  '@hashgraph/hedera-wallet-connect@2.1.3(patch_hash=4d10b063da57ae0c74c5648aaf5900d1e7b9a9c0fabe04f282ea3c2f3d17a899)(@hiero-ledger/proto@2.25.0(ansi-regex@6.2.2)(ansi-styles@6.2.3)(debug@4.4.1)(protobufjs@7.5.4)(strip-ansi@7.1.2))(@hiero-ledger/sdk@2.79.0)(@walletconnect/modal@2.7.0(@types/react@19.3.3)(react@19.3.1))(ethers@6.16.0)':
     dependencies:
       '@hiero-ledger/proto': 2.25.0(ansi-regex@6.2.2)(ansi-styles@6.2.3)(debug@4.4.1)(protobufjs@7.5.4)(strip-ansi@7.1.2)
       '@hiero-ledger/sdk': 2.79.0
