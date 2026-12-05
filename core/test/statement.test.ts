@@ -77,7 +77,7 @@ test('takes an included fee out of the sent amount', () => {
 test.each([
   [Buffer.from([0xff, 0xfe, 0x41]), /UTF-8/],
   [Buffer.from('Date,Date\n1,2'), /more than once/],
-  [Buffer.from('just text'), /no header/],
+  [Buffer.from('just text'), /must name its columns/],
   [Buffer.from('a,b\n"unclosed,2'), /not valid CSV/],
 ])('rejects a file it cannot read safely', (bytes, message) => {
   expect(() => readTable(bytes)).toThrow(message)
