@@ -2,3 +2,7 @@ packages:
   - core
   - server
   - web
+
+# Peers are listed by hand. The Hedera WalletConnect library names Reown's AppKit as a peer, which
+# LastRow does not use and whose licence is not permissive.
+autoInstallPeers: false
