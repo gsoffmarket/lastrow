@@ -16,6 +16,7 @@ import {
 import { copy } from '../../../copy.ts'
 import { CopyButton } from '../../../copy-button.tsx'
 import { ErrorNote, Status } from '../../../status.tsx'
+import { Loading } from '../../../wordmark.tsx'
 import { MappingForm } from './mapping.tsx'
 import { Review } from './review.tsx'
 
@@ -53,7 +54,7 @@ export default function JobPage() {
       await load()
     })
   }
-  if (!job && !error) return <p className="text-stone">{copy.progress.loading}</p>
+  if (!job && !error) return <Loading>{copy.progress.loading}</Loading>
   if (!job) {
     return (
       <>
@@ -134,7 +135,9 @@ function Progress({ job }: { job: Job }) {
   return (
     <>
       <h1 className="heading">{copy.progress.title}</h1>
-      <p className="mt-4 text-stone">{copy.progress.note}</p>
+      <div className="mt-4">
+        <Loading>{copy.progress.note}</Loading>
+      </div>
       <ol className="mt-8 space-y-3" aria-live="polite">
         {job.events.map((event) => (
           <li key={event.id} className="flex gap-4">
@@ -173,7 +176,7 @@ function PaymentStep({ payment }: { payment: Payment }) {
         </dl>
       </div>
       <div className="mt-6 space-y-2" aria-live="polite">
-        <Status kind={payment.status === 'mismatch' ? 'blocked' : 'neutral'}>
+        <Status kind={payment.status === 'mismatch' ? 'blocked' : 'live'}>
           {text.states[payment.status]}
         </Status>
         {payment.network === 'testnet' && <p className="text-stone">{text.testnet}</p>}
@@ -203,7 +206,7 @@ function Receipt({ payment }: { payment: Payment }) {
           <dt className="text-stone">{text.payment}</dt>
           <dd className="flex flex-wrap items-start gap-x-4">
             {formatHbar(payment.tinybars)}
-            <Status kind={isSettled ? 'confirmed' : 'neutral'}>
+            <Status kind={isSettled ? 'confirmed' : 'live'}>
               {isSettled ? text.confirmed : text.waiting}
             </Status>
             {payment.transaction_id && link(payment.transaction_id)}
@@ -216,7 +219,7 @@ function Receipt({ payment }: { payment: Payment }) {
               {payment.refund === 'refused' ? (
                 <Status kind="blocked">{text.refused}</Status>
               ) : (
-                <Status kind={payment.refund === 'settled' ? 'confirmed' : 'neutral'}>
+                <Status kind={payment.refund === 'settled' ? 'confirmed' : 'live'}>
                   {payment.refund === 'settled' ? text.confirmed : text.waiting}
                 </Status>
               )}

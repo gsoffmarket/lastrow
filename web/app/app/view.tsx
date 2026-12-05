@@ -5,12 +5,13 @@ import { formatPeriod, type JobStatus, type JobSummary, useApi } from '../client
 import { copy } from '../copy.ts'
 import { ScrollArea } from '../scroll-area.tsx'
 import { ErrorNote, Status } from '../status.tsx'
+import { Loading } from '../wordmark.tsx'
 
 const KINDS = {
   draft: 'exception',
   awaiting_payment: 'exception',
-  queued: 'neutral',
-  running: 'neutral',
+  queued: 'live',
+  running: 'live',
   ready: 'confirmed',
   failed: 'blocked',
   cancelled: 'neutral',
@@ -33,7 +34,7 @@ export default function Jobs() {
       <h1 className="heading">{copy.jobs.title}</h1>
       <div className="mt-8">
         <ErrorNote message={error} onRetry={load} />
-        {!value && !error && <p className="text-stone">{copy.jobs.loading}</p>}
+        {!value && !error && <Loading>{copy.jobs.loading}</Loading>}
         {(isFiltered || before || (value && value.jobs.length > 0)) && (
           <search className="mb-6 grid gap-4 sm:grid-cols-3">
             <label className="grid gap-2">

@@ -31,6 +31,7 @@
     scrollbar-color: var(--color-line) var(--color-canvas);
     /* Keeps a focused control clear of the sticky header and footer. */
     scroll-padding: 80px 0 96px;
+    interpolate-size: allow-keywords;
   }
   body {
     background: var(--color-canvas);
@@ -50,14 +51,156 @@
     cursor: pointer;
   }
   @media (prefers-reduced-motion: reduce) {
-    * {
+    *,
+    ::before,
+    ::details-content {
       /* biome-ignore lint/complexity/noImportantStyles: a reader's motion setting outranks every component */
       transition: none !important;
+      /* biome-ignore lint/complexity/noImportantStyles: every animation ends in the plain state, so none is needed */
+      animation: none !important;
     }
   }
 }
 
+/*
+ * Motion follows the design system: short mechanical switches, one entrance on the home page, and loops only
+ * while something is running. No springs, parallax or scroll effects.
+ */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fill-row {
+  from {
+    transform: scaleX(0.33);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes work {
+  50% {
+    opacity: 0.2;
+  }
+}
+/* Prints the row like a terminal, holds it inverted for a moment, then settles. */
+@keyframes print-row {
+  from {
+    clip-path: inset(0 100% 0 0);
+    background: var(--color-canvas);
+    color: var(--color-bone);
+  }
+  40% {
+    clip-path: inset(0);
+  }
+  99% {
+    clip-path: inset(0);
+    background: var(--color-canvas);
+    color: var(--color-bone);
+  }
+}
+@keyframes show-gap {
+  from,
+  to {
+    opacity: 1;
+  }
+}
+
 @layer components {
+  .pulse {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-exception);
+    animation: work 1.2s var(--default-transition-timing-function) infinite;
+  }
+  .draw {
+    stroke-dasharray: 1;
+    animation: draw 200ms var(--default-transition-timing-function);
+  }
+  .mark rect {
+    transform-box: fill-box;
+    transform-origin: left;
+  }
+  .mark-working rect {
+    animation: work 1.2s step-end infinite;
+  }
+  .mark-working rect:nth-child(2) {
+    animation-delay: 200ms;
+  }
+  .mark-working rect:last-child {
+    animation-delay: 400ms;
+  }
+  .wordmark:hover .mark rect:last-child {
+    animation: fill-row 200ms var(--default-transition-timing-function);
+  }
+  .ledger-row {
+    display: grid;
+    gap: 12px;
+    margin: 0 -8px;
+    padding: 10px 8px;
+    white-space: nowrap;
+  }
+  .ledger-check {
+    animation: appear 150ms var(--at) step-end backwards;
+  }
+  .ledger-found {
+    animation: print-row 500ms calc(var(--at) + 450ms) steps(12) backwards;
+  }
+  .ledger-gap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 0;
+    animation: show-gap 450ms var(--at);
+  }
+  .ledger-total {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0 -8px;
+    padding: 12px 8px;
+    color: var(--color-bone);
+    white-space: nowrap;
+  }
+  .ledger-total span {
+    animation: appear 150ms calc(var(--at) + 150ms) step-end backwards;
+  }
+  .ledger-total::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: var(--radius-sm);
+    background: var(--color-canvas);
+    transform-origin: left;
+    animation: fill-row 200ms var(--at) var(--default-transition-timing-function) backwards;
+  }
+  .ledger-gap .pulse {
+    animation: none;
+  }
+  figure.ledger-waiting *,
+  figure.ledger-waiting ::before {
+    animation-play-state: paused;
+  }
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 150ms,
+      content-visibility 150ms allow-discrete;
+  }
+  details[open]::details-content {
+    height: auto;
+  }
   .label {
     font: 400 12px / 1.2 var(--font-mono);
     letter-spacing: -0.02em;

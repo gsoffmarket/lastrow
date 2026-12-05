@@ -4,6 +4,7 @@ import review from '../public/review.png'
 import { copy } from './copy.ts'
 import benchmark from './evidence/results.json'
 import { Price } from './price.tsx'
+import { RepairPreview } from './repair-preview.tsx'
 
 const text = copy.landing
 
@@ -19,20 +20,23 @@ const measured = [
 export default function Landing() {
   return (
     <>
-      <section className="pt-8 pb-24">
-        <p className="label">{text.eyebrow}</p>
-        <h1 className="mt-6 max-w-[18ch] text-balance text-[40px] leading-none tracking-[-0.04em] md:text-[72px]">
-          {text.title}
-        </h1>
-        <p className="mt-8 max-w-[60ch] text-base leading-normal text-stone">{text.lead}</p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Link href="/app/jobs/new" className="button button-primary">
-            {text.start}
-          </Link>
-          <Link href="/evidence" className="button">
-            {text.verified}
-          </Link>
+      <section className="grid gap-x-12 gap-y-16 pt-8 pb-24 lg:grid-cols-[1.2fr_1fr] lg:items-center">
+        <div>
+          <p className="label">{text.eyebrow}</p>
+          <h1 className="mt-6 max-w-[18ch] text-balance text-[40px] leading-none tracking-[-0.04em] md:text-[64px]">
+            {text.title}
+          </h1>
+          <p className="mt-8 max-w-[60ch] text-base leading-normal text-stone">{text.lead}</p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/app/jobs/new" className="button button-primary">
+              {text.start}
+            </Link>
+            <Link href="/evidence" className="button">
+              {text.verified}
+            </Link>
+          </div>
         </div>
+        <RepairPreview />
       </section>
       <figure id="product">
         <Image
