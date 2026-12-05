@@ -1,30 +1,29 @@
 import { fileURLToPath } from 'node:url'
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { createWallet } from '../../server/test/wallet.ts'
 
 // The file is a controlled example: a public service account's real history with known faults added.
 const FILE = fileURLToPath(new URL('october-november.csv', import.meta.url))
 
-test('a customer repairs a file from sign-in to download', async ({ page }) => {
+/**
+ * signInAs gives the page a stand-in Hedera wallet. Builds made for tests use it in place of
+ * WalletConnect, and the stand-in Mirror Node holds its key.
+ */
+async function signInAs(page: Page) {
   const wallet = createWallet()
-  await page.exposeFunction('signWithTestWallet', (hex: string) =>
-    wallet.sign(Buffer.from(hex.slice(2), 'hex').toString()),
-  )
-  // Announces a wallet the way a browser extension does.
-  await page.addInitScript((address) => {
-    const request = ({ method, params }: { method: string; params: string[] }) =>
-      method === 'personal_sign'
-        ? (window as unknown as { signWithTestWallet(hex: string): unknown }).signWithTestWallet(
-            params[0] ?? '',
-          )
-        : Promise.resolve([address])
-    const detail = { info: { uuid: 'test', name: 'Test Wallet' }, provider: { request } }
-    addEventListener('eip6963:requestProvider', () =>
-      dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail })),
-    )
-  }, wallet.address)
+  await wallet.register('http://localhost:4999')
+  await page.exposeFunction('signWithTestWallet', (message: string) => wallet.sign(message))
+  await page.addInitScript((account) => {
+    const page = window as unknown as { signWithTestWallet(message: string): Promise<string> }
+    const sign = (message: string) => page.signWithTestWallet(message)
+    Object.assign(window, { lastrowTestWallet: { account, signMessage: sign } })
+  }, wallet.account)
+}
+
+test('a customer repairs a file from sign-in to download', async ({ page }) => {
+  await signInAs(page)
   await page.goto('/sign-in')
-  await page.getByRole('button', { name: 'Continue with Test Wallet' }).click()
+  await page.getByRole('button', { name: 'Connect HashPack' }).click()
   await expect(page.getByText('No repair jobs yet')).toBeVisible()
 
   await page.getByRole('main').getByRole('link', { name: 'New repair job' }).click()
@@ -71,25 +70,4 @@ test('a customer repairs a file from sign-in to download', async ({ page }) => {
   await page.reload()
   await expect(page.getByText(upload)).toBeVisible()
   await exportTo(upload)
-})
-
-test('a phone wallet browser that only sets window.ethereum can sign in', async ({ page }) => {
-  const wallet = createWallet()
-  await page.setViewportSize({ width: 375, height: 812 })
-  await page.exposeFunction('signWithTestWallet', (hex: string) =>
-    wallet.sign(Buffer.from(hex.slice(2), 'hex').toString()),
-  )
-  // Sets the provider the way some in-app wallet browsers do, without announcing it.
-  await page.addInitScript((address) => {
-    const request = ({ method, params }: { method: string; params: string[] }) =>
-      method === 'personal_sign'
-        ? (window as unknown as { signWithTestWallet(hex: string): unknown }).signWithTestWallet(
-            params[0] ?? '',
-          )
-        : Promise.resolve([address])
-    Object.assign(window, { ethereum: { request } })
-  }, wallet.address)
-  await page.goto('/sign-in?next=/app/jobs/new')
-  await page.getByRole('button', { name: 'Continue with your wallet' }).click()
-  await expect(page).toHaveURL(/\/app\/jobs\/new$/)
 })

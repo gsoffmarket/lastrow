@@ -22,7 +22,7 @@ export default function NewJob() {
   const { value: session } = useSession()
   // Without this, a visitor would fill in the form and lose it to the sign-in page.
   useEffect(() => {
-    if (session?.address === null) goToSignIn()
+    if (session?.account === null) goToSignIn()
   }, [session])
   const errorOf = (field: string) => (FIELD_OF[code ?? ''] === field ? error : undefined)
   const submit = (event: FormEvent<HTMLFormElement>) => {

@@ -47,7 +47,7 @@ export default function Settings() {
       <h1 className="heading">{copy.settings.title}</h1>
       <h2 className="mt-10 text-xl">{copy.settings.wallet}</h2>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-line border-y py-4">
-        <code className="min-h-5 break-all font-mono">{session?.address}</code>
+        <code className="min-h-5 break-all font-mono">{session?.account}</code>
         <button type="button" className="button" onClick={signOut} disabled={isBusy}>
           {copy.signIn.out}
         </button>
