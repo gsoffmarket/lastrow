@@ -328,34 +328,39 @@ function Side({
   )
 }
 
-function fileLabel(name: string): string {
-  const corrected = /^corrected-history-?(.*)\.csv$/.exec(name)
-  return corrected
-    ? copy.report.corrected(corrected[1] ?? '')
+const KOINLY = 'https://app.koinly.io/'
+const CORRECTED = /^corrected-history-?(.*)\.csv$/
+const isCorrected = (name: string) => CORRECTED.test(name)
+
+/** accountOf is the account a corrected file covers. It is empty when the job has only one. */
+const accountOf = (name: string) => CORRECTED.exec(name)?.[1] ?? ''
+
+const fileUrl = (jobId: string, version: number, name: string) =>
+  `/v1/jobs/${jobId}/reports/${version}/${name}`
+
+const fileLabel = (name: string) =>
+  isCorrected(name)
+    ? copy.report.corrected(accountOf(name))
     : copy.report.files[name as keyof typeof copy.report.files]
-}
 
 /** correctedFirst puts the files to import before the ones that explain them. */
-const correctedFirst = (a: string, b: string) =>
-  Number(b.startsWith('corrected')) - Number(a.startsWith('corrected'))
+const correctedFirst = (a: string, b: string) => Number(isCorrected(b)) - Number(isCorrected(a))
 
 function Reports({ job }: { job: Job }) {
-  if (job.reports.length === 0) return null
+  const latest = job.reports.toSorted((a, b) => b.version - a.version)[0]
+  if (!latest) return null
   return (
     <div id="downloads" className="panel p-6">
       <h2 className="text-xl">{copy.report.title}</h2>
       <p className="mt-2 max-w-[75ch] text-stone">{copy.report.note}</p>
+      <KoinlyExport jobId={job.id} report={latest} />
       {job.reports.map((report) => (
         <div key={report.version} className="mt-6">
           <h3 className="label">{copy.report.version(report.version)}</h3>
           <ul className="mt-2 flex flex-wrap gap-2">
             {report.files.toSorted(correctedFirst).map((name) => (
               <li key={name}>
-                <a
-                  className="button"
-                  href={`/v1/jobs/${job.id}/reports/${report.version}/${name}`}
-                  download={name}
-                >
+                <a className="button" href={fileUrl(job.id, report.version, name)} download={name}>
                   {fileLabel(name)}
                 </a>
               </li>
@@ -364,5 +369,36 @@ function Reports({ job }: { job: Job }) {
         </div>
       ))}
     </div>
+  )
+}
+
+/**
+ * KoinlyExport saves the file and opens Koinly beside it. Koinly has no way for another app to add
+ * transactions, so the customer drops the file in themselves.
+ */
+function KoinlyExport({ jobId, report }: { jobId: string; report: Job['reports'][number] }) {
+  const koinly = copy.report.koinly
+  return (
+    <section className="mt-6 border-line border-y py-6">
+      <h3 className="text-base">{koinly.title}</h3>
+      <ol className="mt-2 max-w-[75ch] list-decimal space-y-1 pl-5 text-stone">
+        {koinly.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {report.files.filter(isCorrected).map((name) => (
+          <a
+            key={name}
+            className="button button-primary"
+            href={fileUrl(jobId, report.version, name)}
+            download={name}
+            onClick={() => window.open(KOINLY, '_blank', 'noopener')}
+          >
+            {koinly.action(accountOf(name))}
+          </a>
+        ))}
+      </div>
+    </section>
   )
 }

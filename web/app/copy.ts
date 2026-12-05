@@ -568,6 +568,15 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     title: 'Downloads',
     version: (n: number) => `Version ${n}`,
     note: 'Uncertain corrections are left out. Import the file into a new, separate wallet first and compare the balances.',
+    koinly: {
+      title: 'Export to Koinly',
+      steps: [
+        'The button saves the corrected file and opens Koinly in a new tab.',
+        'In Koinly, open Wallets, choose Add Wallet, find your wallet and choose Import using file.',
+        'Drop the file in and choose Import. Koinly takes files up to 10 MB.',
+      ],
+      action: (account: string) => (account ? `Export ${account} to Koinly` : 'Export to Koinly'),
+    },
     corrected: (account: string) =>
       account === '' ? 'Download corrected CSV' : `Download corrected CSV for ${account}`,
     files: {
