@@ -9,4 +9,4 @@ autoInstallPeers: false
 # The Hedera connector hard-codes WalletConnect's old relay host, which some networks cannot
 # resolve. The patch uses relay.walletconnect.org, WalletConnect's own default.
 patchedDependencies:
-  '@hashgraph/hedera-wallet-connect@2.1.3': patches/@hashgraph__hedera-wallet-connect@2.1.3.patch
+  "@hashgraph/hedera-wallet-connect@2.1.3": patches/@hashgraph__hedera-wallet-connect@2.1.3.patch
