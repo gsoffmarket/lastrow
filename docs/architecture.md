@@ -35,7 +35,8 @@ An accounting file and a public ledger describe the same account and disagree. L
 - **Books anyone can check.** The journal is published to a Hedera topic. The agent page reads the agent's own account with the customer engine, so its figures come from the ledger and not from the database.
 - **Identity bound by the account memo.** An HCS-14 identifier is only a hash of public facts. The memo, which only the account's key can set, ties it to the account.
 - **Operator access needs two things.** A listed wallet address and a one-time authenticator code open the operator site for 15 minutes. It can ask for a refund, but the signer still decides.
-- **Sign-in by wallet.** A signed message proves who owns an address. It needs no passwords, emails or third-party service. WalletConnect was rejected because its licence is not permissive and its traffic must pass through one company.
+- **Sign-in by wallet.** A signed message proves who owns an address. It needs no passwords, emails or third-party service. WalletConnect was tried for HashPack and dropped: its current licence is not permissive, its traffic passes through one company, and its security partners flagged the site so HashPack refused to connect.
+- **Paying from MetaMask on Hedera.** MetaMask reaches Hedera through the public JSON-RPC relay and sends HBAR in one approval, but it cannot add a memo. The website names the transaction hash instead, the server checks on the Mirror Node that the signed-in address sent it, and it is then credited from the ledger like any other payment. The memo transfer still works from any wallet or exchange.
 
 ## Defaults applied
 
@@ -43,7 +44,7 @@ UUIDv7 public IDs, `timestamptz` in UTC, hard deletes, server-side sessions in a
 
 ## To verify
 
-The Koinly column names come from its published article. A real import into a separate wallet has not been run yet.
+The Koinly column names come from its published article. A corrected file was imported into Koinly by hand on 2026-12-05 and all 14 transactions were added.
 
 ## Not planned
 

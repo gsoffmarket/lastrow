@@ -1,9 +1,10 @@
 'use client'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   describeEvent,
+  Failure,
   formatHbar,
   formatPeriod,
   type Job,
@@ -11,16 +12,21 @@ import {
   send,
   useAction,
   useApi,
+  useSession,
   useTitle,
 } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
 import { CopyButton } from '../../../copy-button.tsx'
+import { connect, pay, useWallets } from '../../../sign-in/wallets.ts'
 import { ErrorNote, Status } from '../../../status.tsx'
 import { Loading } from '../../../wordmark.tsx'
 import { MappingForm } from './mapping.tsx'
 import { Review } from './review.tsx'
 
 const POLL_MS = 3000
+// Wallets throw plain objects, and this code means that the person said no.
+const REJECTED = 4001
+
 const isWaiting = (job: Job) => job.status === 'awaiting_payment' || isWorking(job)
 const isWorking = (job: Job) => job.status === 'queued' || job.status === 'running'
 
@@ -77,7 +83,9 @@ export default function JobPage() {
       <ErrorNote message={error} onRetry={load} />
       <div className="mt-4">
         {job.status === 'draft' && <MappingForm jobId={id} onStart={load} />}
-        {job.status === 'awaiting_payment' && job.payment && <PaymentStep payment={job.payment} />}
+        {job.status === 'awaiting_payment' && job.payment && (
+          <PaymentStep jobId={job.id} payment={job.payment} />
+        )}
         {isWorking(job) && <Progress job={job} />}
         {job.status === 'failed' && (
           <>
@@ -152,32 +160,110 @@ function Progress({ job }: { job: Job }) {
   )
 }
 
-function PaymentStep({ payment }: { payment: Payment }) {
+// The Mirror Node records a transfer a few seconds after the wallet sends it.
+const CLAIM_INTERVAL_MS = 3000
+const CLAIM_ATTEMPTS_MAX = 40
+
+/** claimPayment names the transfer to LastRow, waiting until the ledger has recorded it. */
+async function claimPayment(jobId: string, hash: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await send(`/v1/jobs/${jobId}/payment/transaction`, {
+        method: 'POST',
+        body: JSON.stringify({ hash }),
+      })
+      return
+    } catch (failure) {
+      const isPending = (failure as Failure).code === 'NOT_RECORDED_YET'
+      if (!isPending || attempt === CLAIM_ATTEMPTS_MAX) throw new Failure(copy.payment.notAccepted)
+      await new Promise((resolve) => setTimeout(resolve, CLAIM_INTERVAL_MS))
+    }
+  }
+}
+
+/**
+ * PaymentStep pays from the browser wallet that signed in. MetaMask cannot add a memo, so the
+ * page names the transaction to LastRow instead. Anyone can still pay with the memo from any
+ * Hedera wallet or exchange.
+ */
+function PaymentStep({ jobId, payment }: { jobId: string; payment: Payment }) {
   const text = copy.payment
+  const { value: session } = useSession()
+  const wallets = useWallets(copy.signIn.legacyWallet)
+  const wallet = wallets?.[0]
+  const { isBusy, error, run } = useAction()
+  const [stage, setStage] = useState<'idle' | 'sending' | 'sent'>('idle')
+
+  const payNow = () =>
+    run(async () => {
+      if (!wallet) throw new Failure(text.noWallet)
+      const ask = <T,>(answer: Promise<T>) =>
+        answer.catch((reason: { code?: number }) => {
+          throw new Failure(reason.code === REJECTED ? text.declined : text.walletError)
+        })
+      const address = (await ask(connect(wallet))).toLowerCase()
+      const signedIn = session?.address ?? ''
+      if (address !== signedIn) throw new Failure(text.otherAccount(signedIn))
+      setStage('sending')
+      try {
+        const hash = await ask(
+          pay(wallet, payment.network, {
+            from: address,
+            to: payment.pay_to,
+            tinybars: payment.tinybars,
+          }),
+        )
+        setStage('sent')
+        await claimPayment(jobId, hash)
+      } catch (failure) {
+        setStage((current) => (current === 'sent' ? 'sent' : 'idle'))
+        throw failure
+      }
+    })
+
   return (
     <>
       <h1 className="heading">{text.title}</h1>
       <p className="mt-4 text-base text-stone">{text.lead}</p>
       <div className="panel mt-8 max-w-xl p-4 md:p-6">
-        <p>{text.steps}</p>
-        <dl className="mt-6 grid grid-cols-[auto_1fr_auto] items-center gap-x-4 md:gap-x-6 gap-y-4 tabular-nums">
+        <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 tabular-nums">
           <dt className="text-stone">{text.amount}</dt>
-          <dd className="col-span-2 select-all md:text-xl">{formatHbar(payment.tinybars)}</dd>
-          <dt className="text-stone">{text.to}</dt>
-          <dd className="select-all md:text-xl">{payment.pay_to}</dd>
-          <dd>
-            <CopyButton value={payment.pay_to} label={text.to} />
-          </dd>
-          <dt className="text-stone">{text.memo}</dt>
-          <dd className="select-all break-all font-mono md:text-xl">{payment.memo}</dd>
-          <dd>
-            <CopyButton value={payment.memo} label={text.memo} />
-          </dd>
+          <dd className="select-all text-xl">{formatHbar(payment.tinybars)}</dd>
         </dl>
+        <div className="mt-6 grid gap-2">
+          <button
+            type="button"
+            className="button button-primary w-full sm:w-fit"
+            disabled={isBusy || stage === 'sent' || payment.status !== 'awaiting' || !session}
+            onClick={payNow}
+          >
+            {text.pay(wallet?.info.name ?? 'MetaMask')}
+          </button>
+          <p className="text-stone">{stage === 'sending' ? text.sending : text.payHint}</p>
+          <ErrorNote message={error} />
+        </div>
+        <details className="mt-6 border-line border-t pt-4">
+          <summary className="cursor-pointer text-base">{text.manual}</summary>
+          <p className="mt-3">{text.steps}</p>
+          <dl className="mt-4 grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-4 tabular-nums md:gap-x-6">
+            <dt className="text-stone">{text.to}</dt>
+            <dd className="select-all">{payment.pay_to}</dd>
+            <dd>
+              <CopyButton value={payment.pay_to} label={text.to} />
+            </dd>
+            <dt className="text-stone">{text.memo}</dt>
+            <dd className="select-all break-all font-mono">{payment.memo}</dd>
+            <dd>
+              <CopyButton value={payment.memo} label={text.memo} />
+            </dd>
+          </dl>
+        </details>
       </div>
       <div className="mt-6 space-y-2" aria-live="polite">
         <Status kind={payment.status === 'mismatch' ? 'blocked' : 'live'}>
-          {text.states[payment.status]}
+          {stage === 'sent' && payment.status === 'awaiting'
+            ? text.sent
+            : text.states[payment.status]}
         </Status>
         {payment.network === 'testnet' && <p className="text-stone">{text.testnet}</p>}
       </div>

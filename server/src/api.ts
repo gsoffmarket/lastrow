@@ -35,6 +35,7 @@ import { fetchMirror, MirrorError, parseAccountId, parseToken, parseTokens } fro
 import { refundablePayments, requestRefund, useCode } from './operator.ts'
 import {
   challengeFor,
+  claimEthereumPayment,
   FacilitatorUnavailable,
   openPayment,
   PaymentRejected,
@@ -635,6 +636,39 @@ app.post(
       throw new ApiError(422, 'PAYMENT_REJECTED', `${error.message}. No charge was made.`)
     })
     if (settlement) reply.header('payment-response', encodePaymentResponseHeader(settlement))
+    return reply.status(202).send()
+  },
+)
+
+app.post(
+  '/v1/jobs/:id/payment/transaction',
+  {
+    schema: {
+      description: 'Names a transfer sent from MetaMask on Hedera, which cannot carry a memo.',
+      params: jobParams,
+      body: z.strictObject({ hash: z.string().regex(/^0x[0-9a-fA-F]{64}$/) }),
+    },
+  },
+  async (request, reply) => {
+    const { id } = await jobOf(request, request.params.id)
+    const [owner] = await sql`
+      select u.address from jobs j join users u on u.id = j.user_id where j.id = ${id}`
+    const outcome = await claimEthereumPayment(
+      sql,
+      id,
+      request.body.hash.toLowerCase(),
+      owner?.address,
+    )
+    if (outcome === 'pending') {
+      throw new ApiError(409, 'NOT_RECORDED_YET', 'The ledger has not recorded this payment yet.')
+    }
+    if (outcome === 'refused') {
+      throw new ApiError(
+        422,
+        'PAYMENT_NOT_ACCEPTED',
+        'This transfer was not sent from your signed-in wallet to LastRow, or it already paid a job.',
+      )
+    }
     return reply.status(202).send()
   },
 )

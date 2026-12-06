@@ -1,7 +1,9 @@
 /**
- * Payments arrive in one of two ways: an agent signs an x402 payment, or a person sends HBAR from
- * any wallet with the job's memo. Both are credited only by confirmPayments, which reads the public
- * ledger. A facilitator's answer is never proof, so a lost answer cannot lose or repeat a payment.
+ * Payments arrive in one of three ways: an agent signs an x402 payment, a person sends HBAR from
+ * any wallet with the job's memo, or a person pays from MetaMask on Hedera, which cannot add a memo,
+ * and the website names the transaction instead. All are credited only by confirmPayments, which
+ * reads the public ledger. A facilitator's or website's word is never proof, so a lost answer
+ * cannot lose or repeat a payment.
  */
 import { randomInt } from 'node:crypto'
 import { normalizeReference } from '@lastrow/core/chain'
@@ -9,7 +11,14 @@ import { decodePaymentSignatureHeader, HTTPFacilitatorClient } from '@x402/core/
 import type { PaymentRequired, PaymentRequirements, SettleResponse } from '@x402/core/types'
 import { getNetForAccount, HBAR_ASSET_ID, inspectHederaTransaction } from '@x402/hedera'
 import { config } from './config.ts'
-import { type Credit, fetchMirror, MirrorError, type Network, parseCredits } from './mirror.ts'
+import {
+  type Credit,
+  fetchMirror,
+  MirrorError,
+  type Network,
+  parseCredits,
+  parseEthereumResult,
+} from './mirror.ts'
 import type { Sql } from './postgres.ts'
 
 /** PAYMENT_WINDOW_DAYS is how long a quoted price stays open and is watched for. */
@@ -145,6 +154,49 @@ export async function submitPayment(
   return facilitator()
     .settle(payload, requirements)
     .catch(() => null)
+}
+
+/**
+ * claimEthereumPayment records a transfer sent from an Ethereum wallet such as MetaMask. Only the
+ * address that owns the job can claim it, so nobody can take a payment someone else made. It is
+ * then credited from the ledger like any submitted payment.
+ *
+ * Answers 'pending' until the Mirror Node has recorded the transfer, which takes a few seconds.
+ */
+export async function claimEthereumPayment(
+  sql: Sql,
+  jobId: string,
+  hash: string,
+  owner: string,
+): Promise<'claimed' | 'pending' | 'refused'> {
+  const [payment] = await sql<Payment[]>`
+    select * from payments where job_id = ${jobId} and status = 'awaiting'`
+  if (!payment) return 'refused'
+  let sent: ReturnType<typeof parseEthereumResult>
+  try {
+    sent = parseEthereumResult(
+      await fetchMirror(payment.network, `/api/v1/contracts/results/${hash}`),
+    )
+  } catch (error) {
+    if (error instanceof MirrorError && error.status === 404) return 'pending'
+    throw error
+  }
+  if (sent.from !== owner || !sent.isSuccess) return 'refused'
+  const body = await fetchMirror(
+    payment.network,
+    `/api/v1/transactions?timestamp=${sent.timestamp}`,
+  )
+  const credit = parseCredits(body, payment.pay_to).credits[0]
+  if (!credit || credit.tinybars <= 0n) return 'refused'
+  // A transaction pays for one job only, which a unique constraint enforces.
+  const claimed = await sql`
+    update payments set status = 'submitting', transaction_id = ${credit.transactionId},
+      submitted_at = now()
+    where id = ${payment.id} and status = 'awaiting'`.catch((error: { code?: string }) => {
+    if (error.code === '23505') return { count: 0 }
+    throw error
+  })
+  return claimed.count === 1 ? 'claimed' : 'refused'
 }
 
 /** confirmPayments credits every payment that the public ledger shows as received. */

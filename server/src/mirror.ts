@@ -219,6 +219,14 @@ export function parseCredits(
   return { credits, next: page.links?.next ?? null }
 }
 
+const ethereumResult = z.object({ from: z.string(), result: z.string(), timestamp: z.string() })
+
+/** parseEthereumResult reads who sent an Ethereum-style transaction, whether it worked and when. */
+export function parseEthereumResult(body: string) {
+  const { from, result, timestamp } = ethereumResult.parse(parseJson(body))
+  return { from: from.toLowerCase(), isSuccess: result === 'SUCCESS', timestamp }
+}
+
 /** parseLogTopics lists the event signatures a contract call wrote to its log. */
 export function parseLogTopics(body: string): string[] {
   const log = z.object({ topics: z.array(z.string()) })
