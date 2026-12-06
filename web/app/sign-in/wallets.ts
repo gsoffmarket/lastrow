@@ -78,12 +78,6 @@ const CHAINS: Record<
 // The wallet's answer when it does not know a network yet.
 const UNKNOWN_CHAIN = 4902
 
-/** evmAddressOf writes a Hedera account ID such as 0.0.1234 as the address Ethereum wallets use. */
-export function evmAddressOf(account: string): string {
-  const number = BigInt(account.split('.').at(-1) ?? '0')
-  return `0x${number.toString(16).padStart(40, '0')}`
-}
-
 /** switchToHedera moves the wallet to Hedera, adding the network the first time. */
 async function switchToHedera({ provider }: Wallet, network: Network): Promise<void> {
   const chain = CHAINS[network]
@@ -102,7 +96,7 @@ async function switchToHedera({ provider }: Wallet, network: Network): Promise<v
   }
 }
 
-/** pay sends HBAR from the signed-in address on Hedera and returns the transaction hash. */
+/** pay sends HBAR on Hedera to an Ethereum-style address and returns the transaction hash. */
 export async function pay(
   wallet: Wallet,
   network: Network,
@@ -110,6 +104,6 @@ export async function pay(
 ): Promise<string> {
   await switchToHedera(wallet, network)
   const value = `0x${(BigInt(transfer.tinybars) * WEIBARS_PER_TINYBAR).toString(16)}`
-  const params = [{ from: transfer.from, to: evmAddressOf(transfer.to), value }]
+  const params = [{ from: transfer.from, to: transfer.to, value }]
   return (await wallet.provider.request({ method: 'eth_sendTransaction', params })) as string
 }

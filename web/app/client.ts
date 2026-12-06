@@ -28,6 +28,8 @@ export interface Balance {
 export interface Payment {
   network: JobSummary['network']
   pay_to: string
+  /** pay_to_address is where MetaMask sends the payment, or null when it could not be looked up. */
+  pay_to_address: string | null
   tinybars: string
   memo: string
   status: keyof typeof copy.payment.states

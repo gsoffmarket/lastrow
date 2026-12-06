@@ -18,6 +18,7 @@ import {
   type Network,
   parseCredits,
   parseEthereumResult,
+  parseEvmAddress,
 } from './mirror.ts'
 import type { Sql } from './postgres.ts'
 
@@ -154,6 +155,24 @@ export async function submitPayment(
   return facilitator()
     .settle(payload, requirements)
     .catch(() => null)
+}
+
+const receiverAddresses = new Map<string, Promise<string>>()
+
+/**
+ * receiverAddressOf is where MetaMask must send HBAR for an account. An account whose key is an
+ * ECDSA key has an address of its own, and the relay refuses the long form of its ID
+ * (INVALID_ALIAS_KEY), so the address comes from the Mirror Node. It never changes, so it is kept.
+ */
+export function receiverAddressOf(network: Network, account: string): Promise<string> {
+  const key = `${network} ${account}`
+  let address = receiverAddresses.get(key)
+  if (!address) {
+    address = fetchMirror(network, `/api/v1/accounts/${account}`).then(parseEvmAddress)
+    address.catch(() => receiverAddresses.delete(key))
+    receiverAddresses.set(key, address)
+  }
+  return address
 }
 
 /**

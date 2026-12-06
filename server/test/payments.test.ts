@@ -157,6 +157,12 @@ test('books a wrong amount as owed and does not start the job', async () => {
 test('waits for the ledger to record a MetaMask transfer, and refuses one the owner did not send', async () => {
   const jobId = await createJob()
   expect((await start(jobId)).status).toBe(402)
+  // The receiver has an ECDSA key, so MetaMask must pay its own address, not the long form of its ID.
+  const job = await fetch(`${API}/v1/jobs/${jobId}`, {
+    headers: { authorization: `Bearer ${key}` },
+  })
+  const { payment: open } = (await job.json()) as { payment: { pay_to_address: string } }
+  expect(open.pay_to_address).toBe('0xc7a05f74a48f936cc3ed5a908f815471523545ad')
   const claim = (hash: string) =>
     fetch(`${API}/v1/jobs/${jobId}/payment/transaction`, {
       method: 'POST',
