@@ -78,8 +78,11 @@ const CHAINS: Record<
 // The wallet's answer when it does not know a network yet.
 const UNKNOWN_CHAIN = 4902
 
-/** switchToHedera moves the wallet to Hedera, adding the network the first time. */
-async function switchToHedera({ provider }: Wallet, network: Network): Promise<void> {
+/**
+ * switchToHedera moves the wallet to Hedera, adding the network the first time. MetaMask grants a
+ * site each network separately, so this comes before asking for the account that pays.
+ */
+export async function switchToHedera({ provider }: Wallet, network: Network): Promise<void> {
   const chain = CHAINS[network]
   try {
     await provider.request({
@@ -96,14 +99,16 @@ async function switchToHedera({ provider }: Wallet, network: Network): Promise<v
   }
 }
 
-/** pay sends HBAR on Hedera to an Ethereum-style address and returns the transaction hash. */
-export async function pay(
-  wallet: Wallet,
-  network: Network,
+/**
+ * sendHbar sends HBAR on Hedera to an Ethereum-style address and returns the transaction hash. The
+ * sender must be written exactly as the wallet gave it: MetaMask compares it with the accounts the
+ * site may use, in their mixed case, and refuses a lowercased one as not authorized.
+ */
+export async function sendHbar(
+  { provider }: Wallet,
   transfer: { from: string; to: string; tinybars: string },
 ): Promise<string> {
-  await switchToHedera(wallet, network)
   const value = `0x${(BigInt(transfer.tinybars) * WEIBARS_PER_TINYBAR).toString(16)}`
   const params = [{ from: transfer.from, to: transfer.to, value }]
-  return (await wallet.provider.request({ method: 'eth_sendTransaction', params })) as string
+  return (await provider.request({ method: 'eth_sendTransaction', params })) as string
 }

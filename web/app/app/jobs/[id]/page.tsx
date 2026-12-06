@@ -17,7 +17,7 @@ import {
 } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
 import { CopyButton } from '../../../copy-button.tsx'
-import { connect, pay, useMetaMask } from '../../../sign-in/wallets.ts'
+import { connect, sendHbar, switchToHedera, useMetaMask } from '../../../sign-in/wallets.ts'
 import { ErrorNote, Status } from '../../../status.tsx'
 import { Loading } from '../../../wordmark.tsx'
 import { MappingForm } from './mapping.tsx'
@@ -204,18 +204,14 @@ function PaymentStep({ jobId, payment }: { jobId: string; payment: Payment }) {
           if (reason.code === REJECTED) throw new Failure(text.declined)
           throw new Failure(text.walletError(String(reason.message ?? reason)))
         })
-      const address = (await ask(connect(wallet))).toLowerCase()
+      await ask(switchToHedera(wallet, payment.network))
+      const address = await ask(connect(wallet))
       const signedIn = session?.address ?? ''
-      if (address !== signedIn) throw new Failure(text.otherAccount(signedIn))
+      if (address.toLowerCase() !== signedIn) throw new Failure(text.otherAccount(signedIn))
       setStage('sending')
       try {
-        const hash = await ask(
-          pay(wallet, payment.network, {
-            from: address,
-            to: payTo,
-            tinybars: payment.tinybars,
-          }),
-        )
+        const transfer = { from: address, to: payTo, tinybars: payment.tinybars }
+        const hash = await ask(sendHbar(wallet, transfer))
         setStage('sent')
         await claimPayment(jobId, hash)
       } catch (failure) {
