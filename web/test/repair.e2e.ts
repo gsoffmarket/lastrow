@@ -10,7 +10,7 @@ test('a customer repairs a file from sign-in to download', async ({ page }) => {
   await page.exposeFunction('signWithTestWallet', (hex: string) =>
     wallet.sign(Buffer.from(hex.slice(2), 'hex').toString()),
   )
-  // Announces a wallet the way a browser extension does.
+  // Announces wallets the way browser extensions do.
   await page.addInitScript((address) => {
     const request = ({ method, params }: { method: string; params: string[] }) =>
       method === 'personal_sign'
@@ -18,13 +18,18 @@ test('a customer repairs a file from sign-in to download', async ({ page }) => {
             params[0] ?? '',
           )
         : Promise.resolve([address])
-    const detail = { info: { uuid: 'test', name: 'Test Wallet' }, provider: { request } }
-    addEventListener('eip6963:requestProvider', () =>
-      dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail })),
-    )
+    // Another wallet answers first, and the page must still pick MetaMask.
+    const refuse = () => Promise.reject(new Error('this is not MetaMask'))
+    const phantom = { info: { rdns: 'app.phantom' }, provider: { request: refuse } }
+    const metamask = { info: { rdns: 'io.metamask' }, provider: { request } }
+    addEventListener('eip6963:requestProvider', () => {
+      for (const detail of [phantom, metamask]) {
+        dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail }))
+      }
+    })
   }, wallet.address)
   await page.goto('/sign-in')
-  await page.getByRole('button', { name: 'Continue with Test Wallet' }).click()
+  await page.getByRole('button', { name: 'Continue with MetaMask' }).click()
   await expect(page.getByText('No repair jobs yet')).toBeVisible()
 
   await page.getByRole('main').getByRole('link', { name: 'New repair job' }).click()
@@ -73,7 +78,7 @@ test('a customer repairs a file from sign-in to download', async ({ page }) => {
   await exportTo(upload)
 })
 
-test('a phone wallet browser that only sets window.ethereum can sign in', async ({ page }) => {
+test('MetaMask on a phone that only sets window.ethereum can sign in', async ({ page }) => {
   const wallet = createWallet()
   await page.setViewportSize({ width: 375, height: 812 })
   await page.exposeFunction('signWithTestWallet', (hex: string) =>
@@ -87,9 +92,9 @@ test('a phone wallet browser that only sets window.ethereum can sign in', async 
             params[0] ?? '',
           )
         : Promise.resolve([address])
-    Object.assign(window, { ethereum: { request } })
+    Object.assign(window, { ethereum: { request, isMetaMask: true } })
   }, wallet.address)
   await page.goto('/sign-in?next=/app/jobs/new')
-  await page.getByRole('button', { name: 'Continue with your wallet' }).click()
+  await page.getByRole('button', { name: 'Continue with MetaMask' }).click()
   await expect(page).toHaveURL(/\/app\/jobs\/new$/)
 })

@@ -17,7 +17,7 @@ import {
 } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
 import { CopyButton } from '../../../copy-button.tsx'
-import { connect, pay, useWallets } from '../../../sign-in/wallets.ts'
+import { connect, pay, useMetaMask } from '../../../sign-in/wallets.ts'
 import { ErrorNote, Status } from '../../../status.tsx'
 import { Loading } from '../../../wordmark.tsx'
 import { MappingForm } from './mapping.tsx'
@@ -189,8 +189,7 @@ async function claimPayment(jobId: string, hash: string): Promise<void> {
 function PaymentStep({ jobId, payment }: { jobId: string; payment: Payment }) {
   const text = copy.payment
   const { value: session } = useSession()
-  const wallets = useWallets(copy.signIn.legacyWallet)
-  const wallet = wallets?.[0]
+  const wallet = useMetaMask()
   const { isBusy, error, run } = useAction()
   const [stage, setStage] = useState<'idle' | 'sending' | 'sent'>('idle')
 
@@ -237,7 +236,7 @@ function PaymentStep({ jobId, payment }: { jobId: string; payment: Payment }) {
             disabled={isBusy || stage === 'sent' || payment.status !== 'awaiting' || !session}
             onClick={payNow}
           >
-            {text.pay(wallet?.info.name ?? 'MetaMask')}
+            {text.pay}
           </button>
           <p className="text-stone">{stage === 'sending' ? text.sending : text.payHint}</p>
           <ErrorNote message={error} />
