@@ -1,46 +1,42 @@
 'use client'
 import { useEffect, useState } from 'react'
 
-/** Wallet is a browser wallet, found through EIP-6963 or the older window.ethereum. */
+/** Wallet is MetaMask, found through EIP-6963 or the older window.ethereum. */
 export interface Wallet {
-  info: { uuid: string; name: string }
   provider: { request(call: { method: string; params?: unknown[] }): Promise<unknown> }
 }
 
-// Some in-app wallet browsers only set window.ethereum and never announce themselves, so after
-// this wait that provider is used if nothing announced.
+// MetaMask names itself io.metamask in its browser extension and io.metamask.mobile in its app.
+const METAMASK = /^io\.metamask(\.|$)/
+// MetaMask's in-app browser on older versions only sets window.ethereum and never announces
+// itself, so after this wait that provider is used if it says it is MetaMask.
 const LEGACY_WAIT_MS = 400
 
 /**
- * useWallets lists the wallets in this browser, or null while it is still listening for them.
- * legacyName names a wallet found only through window.ethereum, which says nothing about itself.
+ * useMetaMask finds MetaMask among the wallets in this browser. Other wallets are left out, because
+ * LastRow pays through MetaMask's support for Hedera. It is undefined while still listening, and
+ * null when MetaMask is not there.
  */
-export function useWallets(legacyName: string): Wallet[] | null {
-  const [wallets, setWallets] = useState<Wallet[] | null>(null)
+export function useMetaMask(): Wallet | null | undefined {
+  const [wallet, setWallet] = useState<Wallet | null>()
   useEffect(() => {
     const add = (event: Event) => {
-      const wallet = (event as CustomEvent<Wallet>).detail
-      setWallets((known) =>
-        known?.some(({ info }) => info.uuid === wallet.info.uuid)
-          ? known
-          : [...(known ?? []), wallet],
-      )
+      const { info, provider } = (event as CustomEvent<{ info: { rdns: string } } & Wallet>).detail
+      if (METAMASK.test(info.rdns)) setWallet({ provider })
     }
     addEventListener('eip6963:announceProvider', add)
     dispatchEvent(new Event('eip6963:requestProvider'))
     const legacy = setTimeout(() => {
-      const provider = (window as { ethereum?: Wallet['provider'] }).ethereum
-      const found = provider
-        ? [{ info: { uuid: 'window.ethereum', name: legacyName }, provider }]
-        : []
-      setWallets((known) => (known?.length ? known : found))
+      const provider = (window as { ethereum?: Wallet['provider'] & { isMetaMask?: boolean } })
+        .ethereum
+      setWallet((found) => found ?? (provider?.isMetaMask ? { provider } : null))
     }, LEGACY_WAIT_MS)
     return () => {
       clearTimeout(legacy)
       removeEventListener('eip6963:announceProvider', add)
     }
-  }, [legacyName])
-  return wallets
+  }, [])
+  return wallet
 }
 
 /** connect asks the wallet which address to use. */

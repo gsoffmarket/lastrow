@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { Failure, send, useAction, useSession } from '../client.ts'
 import { copy } from '../copy.ts'
 import { ErrorNote } from '../status.tsx'
-import { connect, signMessage, useWallets, type Wallet } from './wallets.ts'
+import { connect, signMessage, useMetaMask, type Wallet } from './wallets.ts'
 
 const text = copy.signIn
 
@@ -26,7 +26,7 @@ function openInWalletApp(): void {
 
 export default function SignIn() {
   const { value: session } = useSession()
-  const wallets = useWallets(text.legacyWallet)
+  const wallet = useMetaMask()
   const { isBusy, error, run } = useAction()
   useEffect(() => {
     if (session?.address) enterWorkspace()
@@ -53,20 +53,15 @@ export default function SignIn() {
     <div className="mx-auto flex max-w-sm flex-col gap-8 py-8">
       <h1 className="heading">{text.title}</h1>
       <p className="text-base leading-normal text-stone">{text.lead}</p>
-      {wallets === null ? null : wallets.length > 0 ? (
-        <div className="grid gap-3">
-          {wallets.map((wallet) => (
-            <button
-              key={wallet.info.uuid}
-              type="button"
-              className="button button-primary"
-              disabled={isBusy}
-              onClick={() => signIn(wallet)}
-            >
-              {text.with(wallet.info.name)}
-            </button>
-          ))}
-        </div>
+      {wallet === undefined ? null : wallet ? (
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={isBusy}
+          onClick={() => signIn(wallet)}
+        >
+          {text.continue}
+        </button>
       ) : (
         <div className="panel flex flex-wrap gap-3 p-6">
           <p className="w-full">{text.noWallet}</p>

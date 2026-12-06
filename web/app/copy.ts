@@ -307,16 +307,15 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   signIn: {
     link: 'Sign in',
     title: 'Sign in to your repair workspace',
-    lead: 'Your wallet signs a short message to show that the address is yours. It is free and cannot move your money.',
-    with: (wallet: string) => `Continue with ${wallet}`,
-    legacyWallet: 'your wallet',
-    waiting: 'Continue in your wallet.',
+    lead: 'MetaMask signs a short message to show that the address is yours. It is free and cannot move your money.',
+    continue: 'Continue with MetaMask',
+    waiting: 'Continue in MetaMask.',
     noWallet:
-      'No wallet was found. Install one, or open this page in the browser of your wallet app.',
+      'MetaMask was not found. Install it, or on a phone open this page in the MetaMask app.',
     openApp: 'Open in MetaMask',
     getWallet: 'Get MetaMask',
-    declined: 'You declined the request in your wallet. Nothing was signed.',
-    walletError: 'Your wallet did not answer. Unlock it and try again.',
+    declined: 'You declined the request in MetaMask. Nothing was signed.',
+    walletError: 'MetaMask did not answer. Unlock it and try again.',
     out: 'Sign out',
   },
   jobs: {
@@ -408,19 +407,19 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
   payment: {
     title: 'Pay to start the repair',
     lead: 'This is the total price. The repair starts as soon as the payment is confirmed on the ledger.',
-    pay: (wallet: string) => `Pay with ${wallet}`,
+    pay: 'Pay with MetaMask',
     payHint:
-      'Your wallet switches to the Hedera network, adding it the first time, then asks you to approve the payment.',
-    sending: 'Approve the payment in your wallet.',
+      'MetaMask switches to the Hedera network, adding it the first time, then asks you to approve the payment.',
+    sending: 'Approve the payment in MetaMask.',
     sent: 'Payment sent. Waiting for the ledger to confirm it. Do not pay again.',
     otherAccount: (address: string) =>
-      `Your wallet is on another account. Switch it to ${address}, the one you signed in with.`,
-    declined: 'You declined the payment in your wallet. Nothing was sent.',
+      `MetaMask is on another account. Switch it to ${address}, the one you signed in with.`,
+    declined: 'You declined the payment in MetaMask. Nothing was sent.',
     walletError:
-      'Your wallet did not send the payment. It needs HBAR on Hedera for the price and the fee. Try again, or pay from another wallet below.',
+      'MetaMask did not send the payment. It needs HBAR on Hedera for the price and the fee. Try again, or pay from another wallet below.',
     notAccepted:
       'The payment was sent, but LastRow could not match it to this job. Open an issue with the job page address.',
-    noWallet: 'No wallet was found in this browser. Pay from any Hedera wallet below.',
+    noWallet: 'MetaMask was not found in this browser. Pay from any Hedera wallet below.',
     manual: 'Pay from an exchange or another Hedera wallet',
     steps:
       'Send exactly this amount and include the memo, or the payment cannot be matched to this job.',
