@@ -27,7 +27,7 @@ const MAPPING = {
 
 async function createJob(): Promise<string> {
   const [user] = await sql`
-    insert into users ${sql({ account: createWallet().account })} returning id`
+    insert into users ${sql({ address: createWallet().address })} returning id`
   await sql`
     insert into api_keys ${sql({ user_id: user?.id, token_hash: Buffer.from(sha256(key), 'hex') })}
     on conflict (token_hash) do update set user_id = excluded.user_id`
@@ -152,4 +152,30 @@ test('books a wrong amount as owed and does not start the job', async () => {
   expect(checked?.status).toBe('mismatch')
   const journal = await sql`select credit, tinybars from journal where payment_id = ${payment?.id}`
   expect(journal).toEqual([{ credit: 'customer_advances', tinybars: transfer.tinybars.toString() }])
+})
+
+test('waits for the ledger to record a MetaMask transfer, and refuses one the owner did not send', async () => {
+  const jobId = await createJob()
+  expect((await start(jobId)).status).toBe(402)
+  const claim = (hash: string) =>
+    fetch(`${API}/v1/jobs/${jobId}/payment/transaction`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ hash }),
+    })
+  const codeOf = async (response: Response) =>
+    ((await response.json()) as { error: { code: string } }).error.code
+
+  const unknown = await claim(`0x${randomUUID().replaceAll('-', '')}${'0'.repeat(32)}`)
+  expect(unknown.status).toBe(409)
+  expect(await codeOf(unknown)).toBe('NOT_RECORDED_YET')
+
+  // A real testnet contract call that someone else sent.
+  const foreign = await claim('0x16bc0cc3ded26e2964b5f0fd1001b962b5fc467a2a05ee93fd7596723ea0376e')
+  expect(foreign.status).toBe(422)
+  expect(await codeOf(foreign)).toBe('PAYMENT_NOT_ACCEPTED')
+
+  expect((await claim('0x1234')).status).toBe(400)
+  const [payment] = await sql`select status from payments where job_id = ${jobId}`
+  expect(payment?.status).toBe('awaiting')
 })

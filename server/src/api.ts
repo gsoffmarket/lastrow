@@ -31,17 +31,11 @@ import { z } from 'zod'
 import { config } from './config.ts'
 import { readEconomy } from './economy.ts'
 import { buildLedger, type Job, sha256, storedReader } from './ledger.ts'
-import {
-  fetchMirror,
-  MirrorError,
-  parseAccountId,
-  parseAccountKey,
-  parseToken,
-  parseTokens,
-} from './mirror.ts'
+import { fetchMirror, MirrorError, parseAccountId, parseToken, parseTokens } from './mirror.ts'
 import { refundablePayments, requestRefund, useCode } from './operator.ts'
 import {
   challengeFor,
+  claimEthereumPayment,
   FacilitatorUnavailable,
   openPayment,
   PaymentRejected,
@@ -204,16 +198,16 @@ app.get('/v1/status', () => status())
 async function operatorOf(request: FastifyRequest): Promise<string> {
   const userId = await sessionUserOf(request)
   const [operator] = await sql`
-    select u.account from sessions s join users u on u.id = s.user_id
+    select u.address from sessions s join users u on u.id = s.user_id
     where s.token_hash = ${tokenHash(request.cookies[SESSION_COOKIE] ?? '')} and u.id = ${userId}
       and s.operator_until > now()`
-  if (!operator || !config.operator?.OPERATOR_ACCOUNTS.includes(operator.account)) {
+  if (!operator || !config.operator?.OPERATOR_ADDRESSES.includes(operator.address)) {
     throw new ApiError(403, 'CODE_REQUIRED', 'Enter your authenticator code.')
   }
-  return operator.account
+  return operator.address
 }
-const log = (account: string, action: string) =>
-  sql`insert into operator_log ${sql({ account, action })}`
+const log = (address: string, action: string) =>
+  sql`insert into operator_log ${sql({ address, action })}`
 
 app.post(
   '/v1/operator/session',
@@ -223,16 +217,16 @@ app.post(
   },
   async (request, reply) => {
     const userId = await sessionUserOf(request)
-    const [user] = await sql`select account from users where id = ${userId}`
+    const [user] = await sql`select address from users where id = ${userId}`
     const { operator } = config
     const isAllowed =
-      operator?.OPERATOR_ACCOUNTS.includes(user?.account) &&
+      operator?.OPERATOR_ADDRESSES.includes(user?.address) &&
       (await useCode(sql, operator.OPERATOR_SECRET, request.body.code))
     if (!isAllowed) throw new ApiError(403, 'FORBIDDEN', 'That code is not valid for your account.')
     await sql`
       update sessions set operator_until = now() + interval '15 minutes'
       where token_hash = ${tokenHash(request.cookies[SESSION_COOKIE] ?? '')}`
-    await log(user?.account, 'signed in')
+    await log(user?.address, 'signed in')
     return reply.status(204).send()
   },
 )
@@ -245,7 +239,7 @@ app.get('/v1/operator', async (request) => {
     sql`
       select id, kind, status, reason, payee, tinybars, created_at from spends
       order by created_at desc limit 20`,
-    sql`select id, at, account, action from operator_log order by id desc limit 20`,
+    sql`select id, at, address, action from operator_log order by id desc limit 20`,
   ])
   return { payments, pauses: pauses.map(({ scope }) => scope), spends, history }
 })
@@ -259,12 +253,12 @@ app.put(
     },
   },
   async (request, reply) => {
-    const account = await operatorOf(request)
+    const address = await operatorOf(request)
     const { scope } = request.params
     if (request.body.isPaused)
       await sql`insert into pauses ${sql({ scope })} on conflict do nothing`
     else await sql`delete from pauses where scope = ${scope}`
-    await log(account, `${request.body.isPaused ? 'paused' : 'resumed'} ${scope}`)
+    await log(address, `${request.body.isPaused ? 'paused' : 'resumed'} ${scope}`)
     return reply.status(204).send()
   },
 )
@@ -273,35 +267,24 @@ app.post(
   '/v1/operator/refunds',
   { schema: { body: z.strictObject({ paymentId: z.uuid() }) } },
   async (request, reply) => {
-    const account = await operatorOf(request)
+    const address = await operatorOf(request)
     const { paymentId } = request.body
     if (!(await requestRefund(sql, paymentId))) {
       throw new ApiError(409, 'CONFLICT', 'This payment cannot be refunded, or already was.')
     }
-    await log(account, `refunded payment ${paymentId}`)
+    await log(address, `refunded payment ${paymentId}`)
     return reply.status(202).send()
   },
 )
 
-/** keyOf reads the key an account holds now. An account the ledger does not know has none. */
-async function keyOf(account: string) {
-  try {
-    return parseAccountKey(await fetchMirror(config.PAY_NETWORK, `/api/v1/accounts/${account}`))
-  } catch (error) {
-    if (error instanceof MirrorError && error.status === 404) return null
-    throw error
-  }
-}
-
 app.post(
   '/v1/sign-in-challenges',
   {
-    schema: { body: z.strictObject({ account: z.string().regex(/^0\.0\.\d{1,19}$/) }) },
+    schema: { body: z.strictObject({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/) }) },
     config: { rateLimit: { max: 20, timeWindow: '10 minutes' } },
   },
   async (request, reply) => {
-    const { account } = request.body
-    const challenge = await createChallenge(sql, account, config.PAY_NETWORK, config.APP_URL)
+    const challenge = await createChallenge(sql, request.body.address.toLowerCase(), config.APP_URL)
     return reply.status(201).send(challenge)
   },
 )
@@ -312,22 +295,22 @@ app.post(
     schema: {
       body: z.strictObject({
         challengeId: z.uuid(),
-        signatureMap: z.base64().max(4096),
+        signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
       }),
     },
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
   },
   async (request, reply) => {
-    const { challengeId, signatureMap } = request.body
-    const account = await answerChallenge(sql, challengeId, signatureMap, keyOf)
-    if (!account) {
+    const { challengeId, signature } = request.body
+    const address = await answerChallenge(sql, challengeId, signature)
+    if (!address) {
       throw new ApiError(401, 'SIGNATURE_REJECTED', 'That signature did not work. Try again.')
     }
     const session = randomBytes(32).toString('base64url')
     await sql.begin(async (tx) => {
       const [user] = await tx`
-        insert into users ${tx({ account })}
-        on conflict (account) do update set account = excluded.account returning id`
+        insert into users ${tx({ address })}
+        on conflict (address) do update set address = excluded.address returning id`
       await tx`insert into sessions ${tx({ token_hash: tokenHash(session), user_id: user?.id })}`
     })
     return reply
@@ -346,9 +329,9 @@ app.post(
 // Public pages ask this on every visit, so being signed out is an answer here and not an error.
 app.get('/v1/session', async (request) => {
   const userId = await findSessionUser(request)
-  if (!userId) return { account: null, network: config.PAY_NETWORK }
-  const [user] = await sql`select account from users where id = ${userId}`
-  return { account: user?.account ?? null, network: config.PAY_NETWORK }
+  if (!userId) return { address: null }
+  const [user] = await sql`select address from users where id = ${userId}`
+  return { address: user?.address ?? null }
 })
 
 app.delete('/v1/session', async (request, reply) => {
@@ -359,7 +342,7 @@ app.delete('/v1/session', async (request, reply) => {
 
 app.get('/v1/account', async (request, reply) => {
   const userId = await sessionUserOf(request)
-  const [user] = await sql`select account, created_at from users where id = ${userId}`
+  const [user] = await sql`select address, created_at from users where id = ${userId}`
   const jobs = await sql`
     select id, network, accounts, starts_at, ends_at, file_name, file_sha256, mapping, status,
       result, created_at from jobs where user_id = ${userId} order by id`
@@ -653,6 +636,39 @@ app.post(
       throw new ApiError(422, 'PAYMENT_REJECTED', `${error.message}. No charge was made.`)
     })
     if (settlement) reply.header('payment-response', encodePaymentResponseHeader(settlement))
+    return reply.status(202).send()
+  },
+)
+
+app.post(
+  '/v1/jobs/:id/payment/transaction',
+  {
+    schema: {
+      description: 'Names a transfer sent from MetaMask on Hedera, which cannot carry a memo.',
+      params: jobParams,
+      body: z.strictObject({ hash: z.string().regex(/^0x[0-9a-fA-F]{64}$/) }),
+    },
+  },
+  async (request, reply) => {
+    const { id } = await jobOf(request, request.params.id)
+    const [owner] = await sql`
+      select u.address from jobs j join users u on u.id = j.user_id where j.id = ${id}`
+    const outcome = await claimEthereumPayment(
+      sql,
+      id,
+      request.body.hash.toLowerCase(),
+      owner?.address,
+    )
+    if (outcome === 'pending') {
+      throw new ApiError(409, 'NOT_RECORDED_YET', 'The ledger has not recorded this payment yet.')
+    }
+    if (outcome === 'refused') {
+      throw new ApiError(
+        422,
+        'PAYMENT_NOT_ACCEPTED',
+        'This transfer was not sent from your signed-in wallet to LastRow, or it already paid a job.',
+      )
+    }
     return reply.status(202).send()
   },
 )

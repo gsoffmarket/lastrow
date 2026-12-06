@@ -12,17 +12,21 @@ import {
   send,
   useAction,
   useApi,
+  useSession,
   useTitle,
 } from '../../../client.ts'
 import { copy } from '../../../copy.ts'
 import { CopyButton } from '../../../copy-button.tsx'
-import { connectWallet, isRejection, prepareWallets } from '../../../hedera.ts'
+import { connect, pay, useWallets } from '../../../sign-in/wallets.ts'
 import { ErrorNote, Status } from '../../../status.tsx'
 import { Loading } from '../../../wordmark.tsx'
 import { MappingForm } from './mapping.tsx'
 import { Review } from './review.tsx'
 
 const POLL_MS = 3000
+// Wallets throw plain objects, and this code means that the person said no.
+const REJECTED = 4001
+
 const isWaiting = (job: Job) => job.status === 'awaiting_payment' || isWorking(job)
 const isWorking = (job: Job) => job.status === 'queued' || job.status === 'running'
 
@@ -79,7 +83,9 @@ export default function JobPage() {
       <ErrorNote message={error} onRetry={load} />
       <div className="mt-4">
         {job.status === 'draft' && <MappingForm jobId={id} onStart={load} />}
-        {job.status === 'awaiting_payment' && job.payment && <PaymentStep payment={job.payment} />}
+        {job.status === 'awaiting_payment' && job.payment && (
+          <PaymentStep jobId={job.id} payment={job.payment} />
+        )}
         {isWorking(job) && <Progress job={job} />}
         {job.status === 'failed' && (
           <>
@@ -154,25 +160,65 @@ function Progress({ job }: { job: Job }) {
   )
 }
 
-/**
- * PaymentStep asks the connected Hedera wallet to send the payment, memo included, so nothing is
- * copied by hand. Paying from an exchange or any other wallet still works with the details below.
- */
-function PaymentStep({ payment }: { payment: Payment }) {
-  const text = copy.payment
-  const { isBusy, error, run } = useAction()
-  const [isSent, setSent] = useState(false)
-  useEffect(() => prepareWallets(payment.network), [payment.network])
+// The Mirror Node records a transfer a few seconds after the wallet sends it.
+const CLAIM_INTERVAL_MS = 3000
+const CLAIM_ATTEMPTS_MAX = 40
 
-  const pay = () =>
+/** claimPayment names the transfer to LastRow, waiting until the ledger has recorded it. */
+async function claimPayment(jobId: string, hash: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await send(`/v1/jobs/${jobId}/payment/transaction`, {
+        method: 'POST',
+        body: JSON.stringify({ hash }),
+      })
+      return
+    } catch (failure) {
+      const isPending = (failure as Failure).code === 'NOT_RECORDED_YET'
+      if (!isPending || attempt === CLAIM_ATTEMPTS_MAX) throw new Failure(copy.payment.notAccepted)
+      await new Promise((resolve) => setTimeout(resolve, CLAIM_INTERVAL_MS))
+    }
+  }
+}
+
+/**
+ * PaymentStep pays from the browser wallet that signed in. MetaMask cannot add a memo, so the
+ * page names the transaction to LastRow instead. Anyone can still pay with the memo from any
+ * Hedera wallet or exchange.
+ */
+function PaymentStep({ jobId, payment }: { jobId: string; payment: Payment }) {
+  const text = copy.payment
+  const { value: session } = useSession()
+  const wallets = useWallets(copy.signIn.legacyWallet)
+  const wallet = wallets?.[0]
+  const { isBusy, error, run } = useAction()
+  const [stage, setStage] = useState<'idle' | 'sending' | 'sent'>('idle')
+
+  const payNow = () =>
     run(async () => {
+      if (!wallet) throw new Failure(text.noWallet)
       const ask = <T,>(answer: Promise<T>) =>
-        answer.catch((reason: unknown) => {
-          throw new Failure(isRejection(reason) ? text.declined : text.walletError)
+        answer.catch((reason: { code?: number }) => {
+          throw new Failure(reason.code === REJECTED ? text.declined : text.walletError)
         })
-      const wallet = await ask(connectWallet(payment.network))
-      await ask(wallet.pay({ to: payment.pay_to, tinybars: payment.tinybars, memo: payment.memo }))
-      setSent(true)
+      const address = (await ask(connect(wallet))).toLowerCase()
+      const signedIn = session?.address ?? ''
+      if (address !== signedIn) throw new Failure(text.otherAccount(signedIn))
+      setStage('sending')
+      try {
+        const hash = await ask(
+          pay(wallet, payment.network, {
+            from: address,
+            to: payment.pay_to,
+            tinybars: payment.tinybars,
+          }),
+        )
+        setStage('sent')
+        await claimPayment(jobId, hash)
+      } catch (failure) {
+        setStage((current) => (current === 'sent' ? 'sent' : 'idle'))
+        throw failure
+      }
     })
 
   return (
@@ -188,12 +234,12 @@ function PaymentStep({ payment }: { payment: Payment }) {
           <button
             type="button"
             className="button button-primary w-full sm:w-fit"
-            disabled={isBusy || isSent || payment.status !== 'awaiting'}
-            onClick={pay}
+            disabled={isBusy || stage === 'sent' || payment.status !== 'awaiting' || !session}
+            onClick={payNow}
           >
-            {text.pay}
+            {text.pay(wallet?.info.name ?? 'MetaMask')}
           </button>
-          <p className="text-stone">{text.payHint}</p>
+          <p className="text-stone">{stage === 'sending' ? text.sending : text.payHint}</p>
           <ErrorNote message={error} />
         </div>
         <details className="mt-6 border-line border-t pt-4">
@@ -215,7 +261,9 @@ function PaymentStep({ payment }: { payment: Payment }) {
       </div>
       <div className="mt-6 space-y-2" aria-live="polite">
         <Status kind={payment.status === 'mismatch' ? 'blocked' : 'live'}>
-          {isSent && payment.status === 'awaiting' ? text.sent : text.states[payment.status]}
+          {stage === 'sent' && payment.status === 'awaiting'
+            ? text.sent
+            : text.states[payment.status]}
         </Status>
         {payment.network === 'testnet' && <p className="text-stone">{text.testnet}</p>}
       </div>

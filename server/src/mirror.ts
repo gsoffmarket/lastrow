@@ -1,13 +1,12 @@
 import { HBAR } from '@lastrow/core/amount'
 import type { ChainRecord } from '@lastrow/core/chain'
 import { z } from 'zod'
-import { config } from './config.ts'
 
 export type Network = 'mainnet' | 'testnet'
 
 const HOSTS: Record<Network, string> = {
-  mainnet: config.MIRROR_MAINNET_URL,
-  testnet: config.MIRROR_TESTNET_URL,
+  mainnet: 'https://mainnet-public.mirrornode.hedera.com',
+  testnet: 'https://testnet.mirrornode.hedera.com',
 }
 const TIMEOUT_MS = 15_000
 const ATTEMPTS_MAX = 4
@@ -220,6 +219,14 @@ export function parseCredits(
   return { credits, next: page.links?.next ?? null }
 }
 
+const ethereumResult = z.object({ from: z.string(), result: z.string(), timestamp: z.string() })
+
+/** parseEthereumResult reads who sent an Ethereum-style transaction, whether it worked and when. */
+export function parseEthereumResult(body: string) {
+  const { from, result, timestamp } = ethereumResult.parse(parseJson(body))
+  return { from: from.toLowerCase(), isSuccess: result === 'SUCCESS', timestamp }
+}
+
 /** parseLogTopics lists the event signatures a contract call wrote to its log. */
 export function parseLogTopics(body: string): string[] {
   const log = z.object({ topics: z.array(z.string()) })
@@ -242,24 +249,4 @@ export function parseCreated(body: string): number {
   return Number(
     z.object({ created_timestamp: z.string() }).parse(JSON.parse(body)).created_timestamp,
   )
-}
-
-/** AccountKey is the single public key that controls an account. */
-export interface AccountKey {
-  type: 'ED25519' | 'ECDSA_SECP256K1'
-  bytes: Uint8Array
-}
-
-const accountKey = z.object({
-  key: z.object({ _type: z.string(), key: z.string().regex(/^[0-9a-f]+$/) }).nullable(),
-})
-
-/**
- * parseAccountKey reads the key of an account, or null when it has none or several. Accounts
- * controlled by a key list or threshold key cannot sign a message alone.
- */
-export function parseAccountKey(body: string): AccountKey | null {
-  const { key } = accountKey.parse(JSON.parse(body))
-  if (key?._type !== 'ED25519' && key?._type !== 'ECDSA_SECP256K1') return null
-  return { type: key._type, bytes: Buffer.from(key.key, 'hex') }
 }
