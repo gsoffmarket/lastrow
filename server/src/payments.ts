@@ -278,7 +278,10 @@ export async function findTransaction(
 ): Promise<Credit | null> {
   try {
     const body = await fetchMirror(network, `/api/v1/transactions/${id}`)
-    return parseCredits(body, receiver).credits[0] ?? null
+    // One ID can list several records. A payment from MetaMask also lists the update that gave the
+    // sender's account its key, which moves nothing, so the record that paid the receiver wins.
+    const { credits } = parseCredits(body, receiver)
+    return credits.find((credit) => credit.tinybars > 0n) ?? credits[0] ?? null
   } catch (error) {
     if (error instanceof MirrorError && [400, 404].includes(error.status)) return null
     throw error
