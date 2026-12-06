@@ -197,10 +197,12 @@ function PaymentStep({ jobId, payment }: { jobId: string; payment: Payment }) {
     run(async () => {
       if (!wallet) throw new Failure(text.noWallet)
       const payTo = payment.pay_to_address
-      if (!payTo) throw new Failure(text.walletError)
+      if (!payTo) throw new Failure(text.noAddress)
+      // MetaMask's own words are kept, because they say what to fix, such as a missing balance.
       const ask = <T,>(answer: Promise<T>) =>
-        answer.catch((reason: { code?: number }) => {
-          throw new Failure(reason.code === REJECTED ? text.declined : text.walletError)
+        answer.catch((reason: { code?: number; message?: string }) => {
+          if (reason.code === REJECTED) throw new Failure(text.declined)
+          throw new Failure(text.walletError(String(reason.message ?? reason)))
         })
       const address = (await ask(connect(wallet))).toLowerCase()
       const signedIn = session?.address ?? ''

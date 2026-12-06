@@ -415,8 +415,10 @@ curl "$LASTROW/v1/jobs/$JOB/reports/1/corrected-history.csv" -H "authorization: 
     otherAccount: (address: string) =>
       `MetaMask is on another account. Switch it to ${address}, the one you signed in with.`,
     declined: 'You declined the payment in MetaMask. Nothing was sent.',
-    walletError:
-      'MetaMask did not send the payment. It needs HBAR on Hedera for the price and the fee. Try again, or pay from another wallet below.',
+    walletError: (reason: string) =>
+      `MetaMask did not send the payment. It said: “${reason}” Try again, or pay from another wallet below.`,
+    noAddress:
+      'LastRow could not look up where to send the payment. Reload the page and try again.',
     notAccepted:
       'The payment was sent, but LastRow could not match it to this job. Open an issue with the job page address.',
     noWallet: 'MetaMask was not found in this browser. Pay from any Hedera wallet below.',
