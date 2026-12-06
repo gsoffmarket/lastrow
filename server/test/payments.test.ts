@@ -4,7 +4,7 @@ import { decodePaymentRequiredHeader } from '@x402/core/http'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/ledger.ts'
 import { fetchMirror, parseCredits } from '../src/mirror.ts'
-import { confirmPayments } from '../src/payments.ts'
+import { claimEthereumPayment, confirmPayments } from '../src/payments.ts'
 import { connect, migrate } from '../src/postgres.ts'
 import { createWallet } from './wallet.ts'
 
@@ -184,4 +184,23 @@ test('waits for the ledger to record a MetaMask transfer, and refuses one the ow
   expect((await claim('0x1234')).status).toBe(400)
   const [payment] = await sql`select status from payments where job_id = ${jobId}`
   expect(payment?.status).toBe('awaiting')
+})
+
+test('accepts a real MetaMask payment whose sender the ledger names by account ID', async () => {
+  // A real testnet payment of 1 HBAR from MetaMask. The Mirror Node reports its sender as the long
+  // form of account 0.0.11755313, whose own address is the owner's below.
+  const hash = '0xc2821a669ca093b20b02c9ddaa927aa9274ddb665c071c5798ac115793598c90'
+  const owner = '0x976db758f8918e459e8c5168dcb36980a20920d1'
+  const transactionId = '0.0.7314364-1796529310-917555522'
+  await sql`delete from payments where transaction_id = ${transactionId}`
+  const jobId = await createJob()
+  await sql`update jobs set status = 'awaiting_payment' where id = ${jobId}`
+  await sql`
+    insert into payments ${sql({ job_id: jobId, network: 'testnet', pay_to: '0.0.11734757', tinybars: '100000000', memo: `LR-${randomUUID().slice(0, 10)}` })}`
+
+  expect(await claimEthereumPayment(sql, jobId, hash, createWallet().address)).toBe('refused')
+  expect(await claimEthereumPayment(sql, jobId, hash, owner)).toBe('claimed')
+  const [payment] = await sql`select status, transaction_id from payments where job_id = ${jobId}`
+  expect(payment).toEqual({ status: 'submitting', transaction_id: transactionId })
+  await sql`delete from payments where job_id = ${jobId}`
 })
