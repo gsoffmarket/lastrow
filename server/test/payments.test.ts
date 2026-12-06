@@ -4,7 +4,7 @@ import { decodePaymentRequiredHeader } from '@x402/core/http'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/ledger.ts'
 import { fetchMirror, parseCredits } from '../src/mirror.ts'
-import { claimEthereumPayment, confirmPayments } from '../src/payments.ts'
+import { claimEthereumPayment, confirmPayments, findTransaction } from '../src/payments.ts'
 import { connect, migrate } from '../src/postgres.ts'
 import { createWallet } from './wallet.ts'
 
@@ -202,5 +202,9 @@ test('accepts a real MetaMask payment whose sender the ledger names by account I
   expect(await claimEthereumPayment(sql, jobId, hash, owner)).toBe('claimed')
   const [payment] = await sql`select status, transaction_id from payments where job_id = ${jobId}`
   expect(payment).toEqual({ status: 'submitting', transaction_id: transactionId })
+
+  // The ID also lists the account update that came first and moved nothing.
+  const credit = await findTransaction('testnet', transactionId, '0.0.11734757')
+  expect(credit?.tinybars).toBe(100000000n)
   await sql`delete from payments where job_id = ${jobId}`
 })
