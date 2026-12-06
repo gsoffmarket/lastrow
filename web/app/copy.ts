@@ -224,7 +224,7 @@ export const copy = {
     steps: [
       [
         'Set the address and your key',
-        'export LASTROW=https://lastrow-rust.vercel.app\nexport KEY=lr_your_key',
+        'export LASTROW=https://lastrow-app.vercel.app\nexport KEY=lr_your_key',
       ],
       [
         'Upload the file',
