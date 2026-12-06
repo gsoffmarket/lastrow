@@ -77,6 +77,8 @@ const CHAINS: Record<
 }
 // The wallet's answer when it does not know a network yet.
 const UNKNOWN_CHAIN = 4902
+// The wallet's answer when the site may not use that account or method on this network.
+const UNAUTHORIZED = 4100
 
 /**
  * switchToHedera moves the wallet to Hedera, adding the network the first time. MetaMask grants a
@@ -110,5 +112,14 @@ export async function sendHbar(
 ): Promise<string> {
   const value = `0x${(BigInt(transfer.tinybars) * WEIBARS_PER_TINYBAR).toString(16)}`
   const params = [{ from: transfer.from, to: transfer.to, value }]
-  return (await provider.request({ method: 'eth_sendTransaction', params })) as string
+  const send = () => provider.request({ method: 'eth_sendTransaction', params }) as Promise<string>
+  try {
+    return await send()
+  } catch (reason) {
+    if ((reason as { code?: number }).code !== UNAUTHORIZED) throw reason
+    // MetaMask grants each network separately. Its permission window lets the person allow this
+    // account on Hedera, after which the same payment is tried once more.
+    await provider.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] })
+    return send()
+  }
 }
