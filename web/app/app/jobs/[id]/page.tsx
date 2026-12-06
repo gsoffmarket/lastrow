@@ -196,6 +196,8 @@ function PaymentStep({ jobId, payment }: { jobId: string; payment: Payment }) {
   const payNow = () =>
     run(async () => {
       if (!wallet) throw new Failure(text.noWallet)
+      const payTo = payment.pay_to_address
+      if (!payTo) throw new Failure(text.walletError)
       const ask = <T,>(answer: Promise<T>) =>
         answer.catch((reason: { code?: number }) => {
           throw new Failure(reason.code === REJECTED ? text.declined : text.walletError)
@@ -208,7 +210,7 @@ function PaymentStep({ jobId, payment }: { jobId: string; payment: Payment }) {
         const hash = await ask(
           pay(wallet, payment.network, {
             from: address,
-            to: payment.pay_to,
+            to: payTo,
             tinybars: payment.tinybars,
           }),
         )

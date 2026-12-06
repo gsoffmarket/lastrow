@@ -175,6 +175,12 @@ export function parseAccountId(body: string): string {
   return z.object({ account: z.string() }).parse(JSON.parse(body)).account
 }
 
+/** parseEvmAddress reads the address an Ethereum wallet must use to pay an account. */
+export function parseEvmAddress(body: string): string {
+  return z.object({ evm_address: z.string().regex(/^0x[0-9a-f]{40}$/) }).parse(JSON.parse(body))
+    .evm_address
+}
+
 /** Credit is an HBAR amount that one successful or failed transaction moved into an account. */
 export interface Credit {
   transactionId: string

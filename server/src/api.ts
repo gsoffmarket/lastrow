@@ -39,6 +39,7 @@ import {
   FacilitatorUnavailable,
   openPayment,
   PaymentRejected,
+  receiverAddressOf,
   recognizeRevenue,
   submitPayment,
 } from './payments.ts'
@@ -497,7 +498,13 @@ app.get('/v1/jobs/:id', { schema: { params: jobParams } }, async (request) => {
     select p.network, p.pay_to, p.tinybars, p.memo, p.status, p.transaction_id,
       s.status as refund, s.transaction_id as refund_id
     from payments p left join spends s on s.payment_id = p.id where p.job_id = ${id}`
-  return { ...job, events, reports, payment: payment ?? null }
+  if (!payment) return { ...job, events, reports, payment: null }
+  // Only an open payment needs the address, and a Mirror Node outage must not hide the job.
+  const payToAddress =
+    payment.status === 'awaiting'
+      ? await receiverAddressOf(payment.network, payment.pay_to).catch(() => null)
+      : null
+  return { ...job, events, reports, payment: { ...payment, pay_to_address: payToAddress } }
 })
 
 app.delete('/v1/jobs/:id', { schema: { params: jobParams } }, async (request, reply) => {
