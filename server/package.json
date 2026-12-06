@@ -14,7 +14,6 @@
     "@fastify/cookie": "11.1.5",
     "@fastify/rate-limit": "^10.3.0",
     "@fastify/swagger": "9.9.5",
-    "@hiero-ledger/proto": "2.32.0",
     "@hiero-ledger/sdk": "2.90.1",
     "@lastrow/core": "workspace:*",
     "@noble/curves": "2.4.0",

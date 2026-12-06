@@ -1,29 +1,20 @@
-import { randomInt } from 'node:crypto'
-import { proto } from '@hiero-ledger/proto'
-import { ed25519 } from '@noble/curves/ed25519.js'
+import { secp256k1 } from '@noble/curves/secp256k1.js'
+import { keccak_256 } from '@noble/hashes/sha3.js'
 
-/**
- * createWallet stands in for a Hedera wallet: it holds the key of an account and signs messages as
- * HIP-820 describes. register tells the stand-in Mirror Node about the account.
- */
+/** createWallet stands in for a browser wallet: it has an address and signs messages. */
 export function createWallet() {
-  const secret = ed25519.utils.randomSecretKey()
-  const publicKey = ed25519.getPublicKey(secret)
-  const account = `0.0.${randomInt(1_000_000, 2 ** 40)}`
+  const key = secp256k1.utils.randomSecretKey()
+  const digest = keccak_256(secp256k1.getPublicKey(key, false).subarray(1))
   return {
-    account,
-    async register(mirrorUrl = process.env.MIRROR_TESTNET_URL): Promise<void> {
-      const key = Buffer.from(publicKey).toString('hex')
-      const response = await fetch(`${mirrorUrl}/api/v1/accounts/${account}`, {
-        method: 'PUT',
-        body: key,
-      })
-      if (!response.ok) throw new Error(`register ${account}: mirror answered ${response.status}`)
-    },
+    address: `0x${Buffer.from(digest).subarray(12).toString('hex')}`,
     sign(message: string): string {
-      const signed = Buffer.from(`\x19Hedera Signed Message:\n${message.length}${message}`)
-      const sigPair = [{ pubKeyPrefix: publicKey, ed25519: ed25519.sign(signed, secret) }]
-      return Buffer.from(proto.SignatureMap.encode({ sigPair }).finish()).toString('base64')
+      const text = `\x19Ethereum Signed Message:\n${Buffer.byteLength(message)}${message}`
+      const bytes = secp256k1.sign(keccak_256(Buffer.from(text)), key, {
+        prehash: false,
+        format: 'recovered',
+      })
+      // noble puts the recovery bit first. Wallets put it last and add 27.
+      return `0x${Buffer.from([...bytes.subarray(1), (bytes[0] ?? 0) + 27]).toString('hex')}`
     },
   }
 }

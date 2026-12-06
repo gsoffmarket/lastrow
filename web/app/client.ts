@@ -132,9 +132,8 @@ export function useApi<T>(path: string, pollMs: (value: T) => number | null = ()
   return { value, error, load }
 }
 
-/** useSession tells which Hedera account is signed in, null for a visitor, and on which ledger. */
-export const useSession = () =>
-  useApi<{ account: string | null; network: 'mainnet' | 'testnet' }>('/v1/session')
+/** useSession tells who is signed in. The address is null for a visitor. */
+export const useSession = () => useApi<{ address: string | null }>('/v1/session')
 
 /** goToSignIn asks for a wallet, then returns to the current page. */
 export function goToSignIn(): void {
