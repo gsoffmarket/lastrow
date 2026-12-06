@@ -176,6 +176,16 @@ export function receiverAddressOf(network: Network, account: string): Promise<st
 }
 
 /**
+ * isSentBy says whether a sender the Mirror Node reports is the owner's wallet. It may report the
+ * wallet's own address or the long form of its account ID, so the second is looked up.
+ */
+async function isSentBy(network: Network, sender: string, owner: string): Promise<boolean> {
+  if (sender === owner) return true
+  if (!sender.startsWith('0x000000000000000000000000')) return false
+  return parseEvmAddress(await fetchMirror(network, `/api/v1/accounts/${sender}`)) === owner
+}
+
+/**
  * claimEthereumPayment records a transfer sent from an Ethereum wallet such as MetaMask. Only the
  * address that owns the job can claim it, so nobody can take a payment someone else made. It is
  * then credited from the ledger like any submitted payment.
@@ -200,7 +210,7 @@ export async function claimEthereumPayment(
     if (error instanceof MirrorError && error.status === 404) return 'pending'
     throw error
   }
-  if (sent.from !== owner || !sent.isSuccess) return 'refused'
+  if (!sent.isSuccess || !(await isSentBy(payment.network, sent.from, owner))) return 'refused'
   const body = await fetchMirror(
     payment.network,
     `/api/v1/transactions?timestamp=${sent.timestamp}`,
